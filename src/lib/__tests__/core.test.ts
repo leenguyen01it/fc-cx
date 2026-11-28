@@ -679,3 +679,21 @@ describe("thắng trả sân, thua góp kèo vào tiền ăn", () => {
     expect(txt).toContain("Ăn 3.000k − 1.000k kèo");
   });
 });
+
+describe("Zalo: trả hộ", () => {
+  const ps: SplitPlayer[] = [
+    { memberId: 1, team: "A", ate: true },
+    { memberId: 2, team: "B", ate: true },
+    { memberId: 3, team: "A", ate: true, payerId: 1 },
+    { memberId: 4, team: "B", ate: false, payerId: 1 },
+  ];
+  it("ghi rõ ai trả hộ ai và tổng phải chuyển", () => {
+    const r = computeSplit(ps, [item({ name: "Sân", amount: 400_000, rule: "all" }), item({ name: "Ăn", amount: 300_000, rule: "eaters" })], null, null);
+    const txt = buildSummaryText({
+      teamName: "FC", date: "2026-11-15", venue: "", scoreA: null, scoreB: null, split: r,
+      names: new Map([[1, "Hùng"], [2, "Nam"], [3, "Khách A"], [4, "Khách B"]]),
+    });
+    expect(txt).toContain("🤝 Trả hộ:");
+    expect(txt).toContain("👉 Hùng: 500k (mình 200k + Khách A 200k + Khách B 100k)");
+  });
+});

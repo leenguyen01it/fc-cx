@@ -1,4 +1,4 @@
-import { DEFAULT_TEAM_NAMES, netAmount, sponsorThanks, summarizeTotals, teamName, type SplitResult, type TeamNames } from "./split";
+import { DEFAULT_TEAM_NAMES, netAmount, settledTotal, sponsorThanks, summarizeTotals, teamName, type SplitResult, type TeamNames } from "./split";
 import { formatDate, formatK } from "./text";
 
 export interface ZaloMatchInput {
@@ -84,12 +84,25 @@ export function buildSummaryText(m: ZaloMatchInput): string {
     }
   }
 
-  // Trả hộ: người dẫn khách chuyển luôn phần của khách
+  // Trả hộ: người dẫn khách chuyển luôn phần của khách → ghi rõ tổng phải chuyển
   const hosts = split.players.filter((p) => p.covered > 0);
-  if (hosts.length) lines.push("");
+  if (hosts.length) {
+    lines.push("");
+    lines.push("🤝 Trả hộ:");
+  }
   for (const h of hosts) {
-    const guests = split.players.filter((g) => g.payerId === h.memberId).map((g) => nm(g.memberId));
-    lines.push(`🤝 ${nm(h.memberId)} trả hộ ${guests.join(", ")}: +${formatK(h.covered)}`);
+    const guests = split.players
+      .filter((g) => g.payerId === h.memberId)
+      .map((g) => `${nm(g.memberId)} ${formatK(g.total)}`);
+    const total = settledTotal(h);
+    if (total != null) {
+      lines.push(`👉 ${nm(h.memberId)}: ${formatK(total)} (mình ${formatK(h.total)} + ${guests.join(" + ")})`);
+    } else if (h.choices) {
+      // Chưa chọn đội, 2 đội khác mức: báo cả 2 mức
+      lines.push(
+        `👉 ${nm(h.memberId)}: ${teamName("A", tn)} ${formatK(h.choices.A)} / ${teamName("B", tn)} ${formatK(h.choices.B)} (gồm ${guests.join(" + ")})`,
+      );
+    } else lines.push(`👉 ${nm(h.memberId)}: mình + ${guests.join(" + ")}`);
   }
 
   lines.push(...payLine(m.link));
