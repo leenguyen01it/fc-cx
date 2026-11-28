@@ -20,6 +20,11 @@ import {
 import { computeSplit, settledTotal, type SplitResult, type TeamNames } from "./split";
 
 export const teamNamesOf = (s: Settings): TeamNames => ({ A: s.teamAName, B: s.teamBName });
+/** Tên 2 đội của một trận: tên riêng của trận, không có thì lấy mặc định. */
+export const matchTeamNames = (s: Settings, m: Pick<Match, "teamAName" | "teamBName">): TeamNames => ({
+  A: m.teamAName || s.teamAName,
+  B: m.teamBName || s.teamBName,
+});
 import { allocate, type AllocatedCharge, type MemberLedger } from "./ledger";
 
 export async function getSettings(): Promise<Settings> {
@@ -38,9 +43,10 @@ export interface MatchBundle {
   players: MatchPlayer[];
   items: CostItem[];
   split: SplitResult;
+  names: TeamNames;
 }
 
-async function loadBundles(list: Match[], names?: TeamNames): Promise<MatchBundle[]> {
+async function loadBundles(list: Match[], st: Settings): Promise<MatchBundle[]> {
   if (list.length === 0) return [];
   const ids = list.map((m) => m.id);
   const [ps, its] = await Promise.all([
@@ -50,14 +56,21 @@ async function loadBundles(list: Match[], names?: TeamNames): Promise<MatchBundl
   return list.map((match) => {
     const players = ps.filter((p) => p.matchId === match.id);
     const items = its.filter((i) => i.matchId === match.id);
-    return { match, players, items, split: computeSplit(players, items, match.scoreA, match.scoreB, names, { A: match.sizeA, B: match.sizeB }) };
+    const names = matchTeamNames(st, match);
+    return {
+      match,
+      players,
+      items,
+      names,
+      split: computeSplit(players, items, match.scoreA, match.scoreB, names, { A: match.sizeA, B: match.sizeB }),
+    };
   });
 }
 
 export async function getMatchBundle(id: number): Promise<MatchBundle | null> {
   const [[m], st] = await Promise.all([db.select().from(matches).where(eq(matches.id, id)), getSettings()]);
   if (!m) return null;
-  return (await loadBundles([m], teamNamesOf(st)))[0];
+  return (await loadBundles([m], st))[0];
 }
 
 export async function getAllMatches(): Promise<Match[]> {
@@ -96,7 +109,7 @@ export async function getTeamState(): Promise<TeamState> {
       .where(eq(transactions.status, "matched")),
   ]);
 
-  const bundles = await loadBundles(published, teamNamesOf(st));
+  const bundles = await loadBundles(published, st);
 
   const chargesByMember = new Map<number, { matchId: number; date: string; amount: number }[]>();
   for (const b of bundles) {

@@ -67,6 +67,9 @@ export const matches = pgTable(
     /** Số người mỗi đội – dùng để chia tiền khi còn người chưa chọn đội. */
     sizeA: integer("size_a"),
     sizeB: integer("size_b"),
+    /** Tên 2 đội riêng của trận; trống = dùng tên mặc định trong cài đặt. */
+    teamAName: text("team_a_name").notNull().default(""),
+    teamBName: text("team_b_name").notNull().default(""),
     note: text("note").notNull().default(""),
     published: boolean("published").notNull().default(false),
     /** Đang mở điểm danh: hiện trên link chung để mọi người đăng ký đá / ăn. */
@@ -95,6 +98,8 @@ export const matchPlayers = pgTable(
     ate: boolean("ate").notNull().default(true),
     /** Có đá nhưng chưa chọn đội – tự chọn khi đóng tiền, hoặc tự nhận từ số tiền chuyển khoản. */
     pending: boolean("pending").notNull().default(false),
+    /** Người trả hộ (VD khách do thành viên dẫn đến). null = tự trả. */
+    payerId: integer("payer_id").references(() => members.id, { onDelete: "set null" }),
   },
   (t) => [uniqueIndex("match_players_uq").on(t.matchId, t.memberId)],
 );
@@ -123,6 +128,8 @@ export const costItems = pgTable("cost_items", {
   includeNonEaters: boolean("include_non_eaters").notNull().default(true),
   /** ratio: chỉ chia cho người có ăn (VD tiền ăn 50/50 theo đội). */
   eatersOnly: boolean("eaters_only").notNull().default(false),
+  /** bet: tiền kèo trừ vào khoản tiền ăn. */
+  deductFood: boolean("deduct_food").notNull().default(false),
   /** Khi hòa: half = mỗi đội 50%, all = chia đều mọi người. */
   drawMode: text("draw_mode", { enum: ["half", "all"] }).notNull().default("half"),
   /** Số tiền được ủng hộ, trừ vào khoản này trước khi chia. */

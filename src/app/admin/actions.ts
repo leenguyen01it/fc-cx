@@ -201,6 +201,8 @@ export async function saveMatch(id: number, input: MatchInput): Promise<ActionSt
   const changes: string[] = [];
   if (before.match.published) {
     const m = before.match;
+    if (m.teamAName !== v.teamAName || m.teamBName !== v.teamBName)
+      changes.push(`tên đội ${v.teamAName || "mặc định"} / ${v.teamBName || "mặc định"}`);
     if (m.scoreA !== v.scoreA || m.scoreB !== v.scoreB)
       changes.push(`tỷ số ${m.scoreA ?? "?"}–${m.scoreB ?? "?"} → ${v.scoreA ?? "?"}–${v.scoreB ?? "?"}`);
     const oldItems = new Map(before.items.map((i) => [i.name, i]));
@@ -216,7 +218,7 @@ export async function saveMatch(id: number, input: MatchInput): Promise<ActionSt
           (old.sponsorName !== it.sponsorName || old.sponsorMemberId !== it.sponsorMemberId || old.sponsorCash !== it.sponsorCash)
         )
           changes.push(`người ủng hộ ${it.name.toLowerCase()}: ${it.sponsorName}${it.sponsorMemberId && !it.sponsorCash ? " (chuyển khoản)" : it.sponsorMemberId ? " (tiền mặt)" : ""}`);
-        if (old.rule !== it.rule || old.loserPct !== it.loserPct || old.bearer !== it.bearer)
+        if (old.rule !== it.rule || old.loserPct !== it.loserPct || old.bearer !== it.bearer || old.deductFood !== it.deductFood)
           changes.push(`cách chia ${it.name.toLowerCase()}`);
       }
       oldItems.delete(it.name);
@@ -228,7 +230,7 @@ export async function saveMatch(id: number, input: MatchInput): Promise<ActionSt
     const removed = before.players.filter((x) => !newIds.has(x.memberId)).length;
     const moved = players.filter((x) => {
       const o = before.players.find((y) => y.memberId === x.memberId);
-      return o && (o.team !== x.team || o.ate !== x.ate);
+      return o && (o.team !== x.team || o.ate !== x.ate || o.payerId !== x.payerId);
     }).length;
     if (added || removed || moved) changes.push(`đội hình (+${added} / −${removed} / đổi ${moved})`);
   }
@@ -245,6 +247,8 @@ export async function saveMatch(id: number, input: MatchInput): Promise<ActionSt
         // Chỉ cần số người mỗi đội khi còn người chưa chọn đội
         sizeA: v.players.some((p) => p.pending) ? v.sizeA : null,
         sizeB: v.players.some((p) => p.pending) ? v.sizeB : null,
+        teamAName: v.teamAName,
+        teamBName: v.teamBName,
         note: v.note.trim(),
         published: v.published,
         // Công bố kết quả thì khoá điểm danh

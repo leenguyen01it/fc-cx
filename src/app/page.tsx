@@ -1,7 +1,7 @@
 import { ChartColumn, Clock, Handshake, MapPin, ShieldCheck, Trophy, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { getMatchLogs, getOpenMatches, getTeamState, teamNamesOf } from "@/lib/data";
+import { getMatchLogs, getOpenMatches, getTeamState } from "@/lib/data";
 import { formatDate } from "@/lib/text";
 import { isAdmin } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
@@ -24,7 +24,6 @@ export default async function Home(props: PageProps<"/">) {
   const tranId = typeof sp.tran === "string" ? Number(sp.tran) : NaN;
 
   const [state, open, admin, base] = await Promise.all([getTeamState(), getOpenMatches(), isAdmin(), siteUrl()]);
-  const tn = teamNamesOf(state.settings);
 
   // Danh sách trận trên link chung: đang điểm danh / đã huỷ / đã đá – mới nhất trước
   type Entry =
@@ -83,7 +82,7 @@ export default async function Home(props: PageProps<"/">) {
       date: e.date,
       weekday: d.weekday,
       full: d.full,
-      score: b.match.scoreA != null ? `${b.match.scoreA} – ${b.match.scoreB}` : null,
+      score: b.match.scoreA != null ? `${b.names.A} ${b.match.scoreA} – ${b.match.scoreB} ${b.names.B}` : null,
       unpaid: b.split.players.filter((p) => state.chargeOf(b.match.id, p.memberId)?.status !== "paid").length,
     };
   });
@@ -152,13 +151,13 @@ export default async function Home(props: PageProps<"/">) {
               <p className="text-center text-3xl font-black tracking-tight">Đá đối</p>
             ) : (
               <div className="flex items-center justify-center gap-5">
-                <TeamScore team="A" name={tn.A} winner={split.winner} />
+                <TeamScore team="A" name={bundle.names.A} winner={split.winner} />
                 <div className="tabular flex items-center text-6xl font-black tracking-tight drop-shadow-sm">
                   {m.scoreA ?? "–"}
                   <span className="mx-2.5 text-4xl opacity-50">:</span>
                   {m.scoreB ?? "–"}
                 </div>
-                <TeamScore team="B" name={tn.B} winner={split.winner} />
+                <TeamScore team="B" name={bundle.names.B} winner={split.winner} />
               </div>
             )}
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-medium">
@@ -194,7 +193,7 @@ export default async function Home(props: PageProps<"/">) {
       </header>
 
       <main className="flex-1 space-y-3 px-4 pt-4">
-        {tab === "tran" && m && <MatchPicker options={options} current={m.id} teamNames={tn} />}
+        {tab === "tran" && m && <MatchPicker options={options} current={m.id} />}
         {tab === "tran" &&
           (bundle ? (
             <MatchTab state={state} bundle={bundle} logs={logs} admin={admin} siteUrl={base} />

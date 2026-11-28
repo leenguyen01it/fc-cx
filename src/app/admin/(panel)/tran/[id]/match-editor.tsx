@@ -72,6 +72,7 @@ export interface ItemData {
   includeNonEaters: boolean;
   drawMode: "half" | "all";
   eatersOnly: boolean;
+  deductFood: boolean;
   sponsorAmount: number;
   sponsorName: string;
   sponsorMemberId: number | null;
@@ -79,7 +80,7 @@ export interface ItemData {
 }
 type Item = ItemData & { key: string };
 /** team null = chỉ ăn */
-type Slot = { team: Team | null; ate: boolean; pending?: boolean };
+type Slot = { team: Team | null; ate: boolean; pending?: boolean; payerId?: number | null };
 /** play = có đá nhưng chưa chọn đội (VD quên điểm danh): tự chọn đội khi vào đóng tiền. */
 type Choice = "none" | "play" | "A" | "B" | "eat";
 
@@ -94,12 +95,15 @@ export interface EditorProps {
     note: string;
     published: boolean;
     voting: boolean;
-    players: { memberId: number; team: Team | null; ate: boolean; pending: boolean }[];
+    players: { memberId: number; team: Team | null; ate: boolean; pending: boolean; payerId: number | null }[];
     sizeA: number | null;
     sizeB: number | null;
+    teamAName: string;
+    teamBName: string;
     items: ItemData[];
   };
   members: { id: number; name: string; code: string; active: boolean; guest: boolean }[];
+  /** Tên mặc định trong cài đặt. */
   teamNames: TeamNames;
   rsvps: { memberId: number; going: boolean; eat: boolean; team: Team | null }[];
   cancelled: boolean;
@@ -115,18 +119,21 @@ const RULE_OPTIONS = (Object.keys(RULE_LABELS) as SplitItem["rule"][]).map((r) =
   return { value: r, label: RULE_LABELS[r], description: RULE_HINTS[r], icon: <Icon /> };
 });
 
+/** Phần trăm đội thua chịu: 7/3 = thua 7 phần, 3/7 = thắng 7 phần. */
 const RATIO_PRESETS = [
   { value: "70", label: "7/3" },
   { value: "60", label: "6/4" },
   { value: "50", label: "5/5" },
+  { value: "30", label: "3/7" },
   { value: "100", label: "Thua bao" },
+  { value: "0", label: "Thắng bao" },
 ];
 
 export function MatchEditor({
   id,
   initial,
   members: serverMembers,
-  teamNames: tn,
+  teamNames: defaultNames,
   rsvps,
   cancelled,
   cancelReason,
@@ -148,12 +155,17 @@ export function MatchEditor({
   const [scoreA, setScoreA] = useState<number | null>(initial.scoreA);
   const [scoreB, setScoreB] = useState<number | null>(initial.scoreB);
   const [published, setPublished] = useState(initial.published);
+  const [customNames, setCustomNames] = useState<TeamNames>({ A: initial.teamAName, B: initial.teamBName });
+  const tn = useMemo<TeamNames>(
+    () => ({ A: customNames.A.trim() || defaultNames.A, B: customNames.B.trim() || defaultNames.B }),
+    [customNames, defaultNames],
+  );
   const [voting, setVoting] = useState(initial.voting);
   const rsvpOf = useMemo(() => new Map(rsvps.map((r) => [r.memberId, r])), [rsvps]);
   const rsvpGoing = rsvps.filter((r) => r.going);
   const [slots, setSlots] = useState<Map<number, Slot>>(() => {
     const m = new Map<number, Slot>(
-      initial.players.map((p) => [p.memberId, { team: p.team, ate: p.ate, pending: p.pending }]),
+      initial.players.map((p) => [p.memberId, { team: p.team, ate: p.ate, pending: p.pending, payerId: p.payerId }]),
     );
     if (initial.published) return m;
     // Chưa công bố: bổ sung từ điểm danh những người admin chưa xếp (đã tự chọn đội / chỉ ăn)
@@ -212,11 +224,13 @@ export function MatchEditor({
   const teamless = isTeamless(items);
   const players = useMemo(
     () =>
-      [...slots.entries()].map(([memberId, s]) =>
-        teamless && (s.team || s.pending)
-          ? { memberId, team: "A" as Team, ate: s.ate, pending: false }
-          : { memberId, team: s.team, ate: s.ate, pending: !s.team && !!s.pending },
-      ),
+      [...slots.entries()].map(([memberId, s]) => {
+        // Người trả hộ đã bị bỏ khỏi trận → tự trả
+        const payerId = s.payerId != null && slots.has(s.payerId) ? s.payerId : null;
+        return teamless && (s.team || s.pending)
+          ? { memberId, team: "A" as Team, ate: s.ate, pending: false, payerId }
+          : { memberId, team: s.team, ate: s.ate, pending: !s.team && !!s.pending, payerId };
+      }),
     [slots, teamless],
   );
   const countA = players.filter((p) => p.team === "A").length;
@@ -243,13 +257,23 @@ export function MatchEditor({
     touch("players");
     setSlots((prev) => {
       const next = new Map(prev);
+      const p = prev.get(mid);
+      const payerId = p?.payerId ?? null;
       if (c === "none") next.delete(mid);
-      else if (c === "eat") next.set(mid, { team: null, ate: true });
+      else if (c === "eat") next.set(mid, { team: null, ate: true, payerId });
       else {
-        const p = prev.get(mid);
         const ate = p?.team || p?.pending ? p.ate : (rsvpOf.get(mid)?.eat ?? true);
-        next.set(mid, c === "play" ? { team: null, ate, pending: true } : { team: c, ate });
+        next.set(mid, c === "play" ? { team: null, ate, pending: true, payerId } : { team: c, ate, payerId });
       }
+      return next;
+    });
+  }
+  function setPayer(mid: number, payerId: number | null) {
+    touch("players");
+    setSlots((prev) => {
+      const next = new Map(prev);
+      const s = next.get(mid);
+      if (s) next.set(mid, { ...s, payerId });
       return next;
     });
   }
@@ -286,6 +310,7 @@ export function MatchEditor({
         includeNonEaters: true,
         drawMode: "half",
         eatersOnly: false,
+        deductFood: false,
         sponsorAmount: 0,
         sponsorName: "",
         sponsorMemberId: null,
@@ -324,6 +349,9 @@ export function MatchEditor({
       voting,
       sizeA: countPending ? effA : null,
       sizeB: countPending ? effB : null,
+      // Trùng tên mặc định thì để trống: đổi tên trong cài đặt vẫn áp dụng
+      teamAName: tn.A === defaultNames.A ? "" : tn.A,
+      teamBName: tn.B === defaultNames.B ? "" : tn.B,
       players,
       items: items.map(({ key: _key, ...rest }) => rest), // eslint-disable-line @typescript-eslint/no-unused-vars
     };
@@ -430,6 +458,7 @@ export function MatchEditor({
         <ul className="divide-y divide-line">
           {listed.map((m) => {
             const s = slots.get(m.id);
+            const payerKey = `players.${players.findIndex((p) => p.memberId === m.id)}.payerId`;
             return (
               <li key={m.id} className="space-y-2 px-4 py-3">
                 <div className="flex items-center gap-2.5">
@@ -520,6 +549,31 @@ export function MatchEditor({
                     );
                   })}
                 </div>
+                {s && (m.guest || s.payerId != null) && (
+                  <div data-field={payerKey}>
+                    <Select
+                      size="sm"
+                      value={s.payerId != null && slots.has(s.payerId) ? String(s.payerId) : ""}
+                      title={`Ai trả cho ${m.name}?`}
+                      placeholder="Tự trả"
+                      icon={<Wallet />}
+                      searchable
+                      invalid={!!errors[payerKey]}
+                      options={[
+                        { value: "", label: "Tự trả" },
+                        ...players
+                          .filter((p) => p.memberId !== m.id && p.payerId == null)
+                          .map((p) => ({ value: String(p.memberId), label: `${nameOf(p.memberId)} trả` })),
+                      ]}
+                      onChange={(v) => setPayer(m.id, v ? Number(v) : null)}
+                    />
+                    {errors[payerKey] && (
+                      <p className="mt-1 text-xs font-medium text-team-a">
+                        {errors[payerKey]}
+                      </p>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -614,6 +668,8 @@ export function MatchEditor({
       <Card>
         <div data-field="scoreA" />
         <div data-field="scoreB" />
+        <div data-field="teamAName" />
+        <div data-field="teamBName" />
         <CardHeader
           icon={<Trophy />}
           title="Kết quả"
@@ -622,9 +678,29 @@ export function MatchEditor({
         <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-4 px-2 pb-3">
           {(["A", "B"] as const).map((t) => (
             <div key={t} className="flex flex-col items-center gap-2">
-              <span className={cx("rounded-full px-3 py-1 text-xs font-bold text-white", t === "A" ? "bg-team-a" : "bg-team-b")}>
-                {teamName(t, tn)}
-              </span>
+              <label
+                className={cx(
+                  "flex h-7 cursor-text items-center gap-1 rounded-full pr-2.5 pl-3 text-xs font-bold text-white focus-within:ring-2 focus-within:ring-offset-2",
+                  t === "A" ? "bg-team-a focus-within:ring-team-a" : "bg-team-b focus-within:ring-team-b",
+                  errors[t === "A" ? "teamAName" : "teamBName"] && "ring-2 ring-offset-2",
+                )}
+              >
+                Đội
+                <input
+                  value={customNames[t]}
+                  placeholder={defaultNames[t]}
+                  maxLength={12}
+                  aria-label={`Tên đội ${t === "A" ? 1 : 2}`}
+                  onChange={(e) => {
+                    touch("teamAName", "teamBName");
+                    const v = e.target.value;
+                    setCustomNames((prev) => ({ ...prev, [t]: v }));
+                  }}
+                  style={{ width: `${Math.max(2, (customNames[t] || defaultNames[t]).length) + 0.5}ch` }}
+                  className="min-w-0 bg-transparent font-bold text-white outline-none placeholder:text-white"
+                />
+                <Pencil className="size-3 shrink-0 opacity-70" />
+              </label>
               <Stepper
                 ariaLabel={`Bàn thắng ${teamName(t, tn)}`}
                 value={t === "A" ? scoreA : scoreB}
@@ -638,8 +714,10 @@ export function MatchEditor({
             </div>
           ))}
         </div>
-        {(errors.scoreA || errors.scoreB) && (
-          <p className="px-4 pb-2 text-center text-xs font-medium text-team-a">{errors.scoreA ?? errors.scoreB}</p>
+        {(errors.teamAName || errors.teamBName || errors.scoreA || errors.scoreB) && (
+          <p className="px-4 pb-2 text-center text-xs font-medium text-team-a">
+            {errors.teamAName ?? errors.teamBName ?? errors.scoreA ?? errors.scoreB}
+          </p>
         )}
         {(scoreA != null || scoreB != null) && (
           <div className="flex justify-center pb-3">
@@ -733,6 +811,7 @@ export function MatchEditor({
                       <Segmented
                         className="min-w-0 flex-1"
                         size="sm"
+                        cols={3}
                         ariaLabel="Tỷ lệ đội thua"
                         value={RATIO_PRESETS.some((r) => r.value === String(it.loserPct)) ? String(it.loserPct) : ""}
                         onChange={(v) => updateItem(idx, { loserPct: Number(v) })}
@@ -783,6 +862,15 @@ export function MatchEditor({
                       icon={<UtensilsCrossed />}
                       label="Người không ăn vẫn góp"
                     />
+                    <div data-field={`items.${idx}.deductFood`}>
+                      <Switch
+                        checked={it.deductFood}
+                        onChange={(v) => updateItem(idx, { deductFood: v })}
+                        icon={<Utensils />}
+                        label="Trừ vào tiền ăn"
+                      />
+                      {e("deductFood") && <p className="mt-1 text-xs font-medium text-team-a">{e("deductFood")}</p>}
+                    </div>
                   </>
                 )}
 
@@ -1018,6 +1106,32 @@ export function MatchEditor({
               ))}
             </div>
           ))}
+          {split.players
+            .filter((p) => p.covered > 0)
+            .map((p) => (
+              <div key={p.memberId} className="rounded-2xl bg-brand-soft p-3 text-sm">
+                <p className="flex justify-between gap-2 font-semibold text-brand">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Wallet className="size-4 shrink-0" />
+                    <span className="truncate">{nameOf(p.memberId)} chuyển</span>
+                  </span>
+                  <span className="tabular">
+                    {p.pending ? "+" : ""}
+                    {formatK(p.pending ? p.covered : p.total + p.covered)}
+                  </span>
+                </p>
+                <p className="tabular text-xs text-muted">
+                  {[
+                    p.pending ? null : `${formatK(p.total)} của mình`,
+                    ...split.players
+                      .filter((g) => g.payerId === p.memberId)
+                      .map((g) => `${formatK(g.total)} ${nameOf(g.memberId)}`),
+                  ]
+                    .filter(Boolean)
+                    .join(" + ")}
+                </p>
+              </div>
+            ))}
           <div className="tabular space-y-1 pt-1 text-sm">
             {split.totalSponsored > 0 && (
               <p className="flex justify-between text-brand">

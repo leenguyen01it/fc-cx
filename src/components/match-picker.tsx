@@ -15,6 +15,7 @@ export interface MatchOption {
   date: string;
   weekday: string;
   full: string;
+  /** VD "Nhất 3 – 2 Bét" */
   score: string | null;
   unpaid: number;
 }
@@ -26,11 +27,9 @@ const arrow =
 export function MatchPicker({
   options,
   current,
-  teamNames,
 }: {
   options: MatchOption[];
   current: number;
-  teamNames: { A: string; B: string };
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -108,7 +107,7 @@ export function MatchPicker({
                         : o.status === "cancelled"
                           ? "Đã huỷ"
                           : o.score
-                            ? `${teamNames.A} ${o.score} ${teamNames.B}`
+                            ? o.score
                             : "Chưa có tỷ số"}
                     </span>
                     <span className="block text-xs text-muted">{o.full}</span>

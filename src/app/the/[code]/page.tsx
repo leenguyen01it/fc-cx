@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
-import { getTeamState, teamNamesOf } from "@/lib/data";
+import { getTeamState } from "@/lib/data";
 import { teamName } from "@/lib/split";
 import { buildVietQr } from "@/lib/vietqr";
 import { transferContent } from "@/lib/reconcile";
@@ -124,7 +124,7 @@ export default async function MemberPage(props: PageProps<"/the/[code]">) {
                       <span className="font-semibold">
                         {d.weekday} {d.full}
                         <span className="ml-2 text-xs font-medium text-muted">
-                          {p.team ? (b.split.teamless ? "Đá" : teamName(p.team, teamNamesOf(st))) : p.pending ? "Chưa chọn đội" : "Chỉ ăn"}
+                          {p.team ? (b.split.teamless ? "Đá" : teamName(p.team, b.names)) : p.pending ? "Chưa chọn đội" : "Chỉ ăn"}
                           {result && ` · ${result}`}
                         </span>
                       </span>
@@ -136,7 +136,11 @@ export default async function MemberPage(props: PageProps<"/the/[code]">) {
                       )}
                     </div>
                     <p className="tabular mt-0.5 text-xs text-muted">
-                      {p.lines.map((l) => `${l.name} ${formatK(l.amount)}`).join(" + ")} ={" "}
+                      {[
+                        ...p.lines.map((l) => `${l.name} ${formatK(l.amount)}`),
+                        ...(p.covered > 0 ? [`trả hộ ${formatK(p.covered)}`] : []),
+                      ].join(" + ")}{" "}
+                      ={" "}
                       <b className="text-ink">{formatK(c.amount)}</b>
                     </p>
                   </Link>

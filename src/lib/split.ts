@@ -13,6 +13,8 @@ export interface SplitPlayer {
   ate: boolean;
   /** Có đá nhưng chưa chọn đội: góp tiền ăn / chia đều; tiền sân & kèo tính khi chọn đội. */
   pending?: boolean;
+  /** Người trả hộ (VD khách do thành viên dẫn đến): tiền của người này cộng vào khoản của người trả hộ. */
+  payerId?: number | null;
 }
 
 /** Số người mỗi đội (admin nhập) – để chia tiền đúng khi còn người chưa chọn đội. */
@@ -29,6 +31,8 @@ export interface SplitItem {
   drawMode: "half" | "all";
   /** ratio: chỉ chia cho người có ăn (tiền ăn 50/50 theo đội). */
   eatersOnly?: boolean;
+  /** bet: tiền kèo trừ vào khoản tiền ăn (bổ đầu người ăn) – kèo không phải chi phí riêng. */
+  deductFood?: boolean;
   /** Tiền người khác ủng hộ, trừ vào khoản này trước khi chia. */
   sponsorAmount?: number;
   sponsorName?: string;
@@ -74,8 +78,12 @@ export interface PlayerCharge {
   team: Team | null;
   ate: boolean;
   pending: boolean;
-  /** Người chưa chọn đội: tổng tiền nếu ở đội A / đội B. */
+  /** Người chưa chọn đội: tổng tiền nếu ở đội A / đội B (đã gồm phần trả hộ). */
   choices?: Record<Team, number>;
+  /** Có người khác trả hộ. */
+  payerId: number | null;
+  /** Tổng tiền trả hộ cho người khác (cộng vào khoản phải chuyển). */
+  covered: number;
   lines: ChargeLine[];
   total: number;
 }
@@ -88,7 +96,18 @@ export interface ItemBreakdown {
   collected: number;
   /** Tiền ủng hộ cộng vào khoản chuyển của người ủng hộ (0 = người ngoài / tiền mặt). */
   sponsorDue: number;
+  /** Tiền ăn: phần đã trừ đi nhờ kèo góp vào. */
+  deducted: number;
 }
+
+/** Khoản tiền ăn nhận tiền kèo "trừ vào tiền ăn": khoản bổ đầu người ăn đầu tiên. */
+export function foodItemOf<T extends Pick<SplitItem, "rule">>(items: T[]): T | undefined {
+  return items.find((i) => i.rule === "eaters");
+}
+
+/** Kèo trừ vào tiền ăn (chỉ khi có khoản tiền ăn). */
+export const isFoodBet = (item: Pick<SplitItem, "rule" | "deductFood">, items: Pick<SplitItem, "rule">[]) =>
+  item.rule === "bet" && !!item.deductFood && !!foodItemOf(items);
 
 export interface SplitResult {
   /** Trận không chia đội (đá đối). */
@@ -157,6 +176,8 @@ export function computeSplit(
       team: p.team,
       ate: isEatOnly(p) ? true : p.ate,
       pending: !!p.pending && !p.team,
+      payerId: p.payerId != null && p.payerId !== p.memberId ? p.payerId : null,
+      covered: 0,
       lines: [],
       total: 0,
     });
@@ -217,8 +238,19 @@ export function computeSplit(
     assign(item, b, shareB, teamLabel("B", outcome, names), bd, nB);
   };
 
+  // Kèo trừ vào tiền ăn: có kết quả thì kèo đã thu → tiền ăn còn lại mới chia đều người ăn
+  const food = foodItemOf(items);
+  const foodDeduct =
+    food && outcome
+      ? Math.min(
+          netAmount(food),
+          items.filter((i) => isFoodBet(i, items)).reduce((s, i) => s + netAmount(i), 0),
+        )
+      : 0;
+
   for (const item of items) {
-    const bd: ItemBreakdown = { item, groups: [], collected: 0, sponsorDue: 0 };
+    const deducted = item === food ? foodDeduct : 0;
+    const bd: ItemBreakdown = { item, groups: [], collected: 0, sponsorDue: 0, deducted };
     breakdowns.push(bd);
     // Thành viên ủng hộ chuyển khoản: cộng tiền ủng hộ vào khoản của họ (sau phần chia của khoản này)
     const addSponsor = () => {
@@ -230,7 +262,7 @@ export function computeSplit(
       bd.sponsorDue = due;
       bd.collected += due;
     };
-    const amount = netAmount(item);
+    const amount = netAmount(item) - deducted;
     if (amount === 0 || players.length === 0) {
       addSponsor();
       continue;
@@ -303,6 +335,12 @@ export function computeSplit(
   }
 
   const result = [...charges.values()];
+  // Trả hộ: chỉ khi người trả hộ có trong trận và không tự nhờ người khác trả
+  for (const c of result) {
+    const host = c.payerId != null ? charges.get(c.payerId) : undefined;
+    if (!host || host.payerId != null) c.payerId = null;
+  }
+  for (const c of result) if (c.payerId != null) charges.get(c.payerId)!.covered += c.total;
   // Không có khoản nào phụ thuộc đội (VD đá đối) thì không cần tỷ số mới biết mỗi người trả bao nhiêu
   const byTeam = items.some((i) => (i.rule === "ratio" || i.rule === "bet") && netAmount(i) > 0);
   // Người chưa chọn đội: tính sẵn tổng tiền nếu ở mỗi đội (số người theo đội cố định nên không ảnh hưởng người khác)
@@ -319,7 +357,7 @@ export function computeSplit(
           sizes,
           true,
         ).players.find((x) => x.memberId === c.memberId)!.total;
-      c.choices = { A: pick("A"), B: pick("B") };
+      c.choices = { A: pick("A") + c.covered, B: pick("B") + c.covered };
     }
   }
   return {
@@ -329,8 +367,9 @@ export function computeSplit(
     loser,
     players: result,
     items: breakdowns,
-    totalCost: items.reduce((s, i) => s + Math.max(0, Math.round(i.amount)), 0),
-    totalSponsored: items.reduce((s, i) => s + Math.max(0, Math.round(i.amount)) - netAmount(i), 0),
+    // Kèo trừ vào tiền ăn nằm sẵn trong hoá đơn ăn → không cộng thêm vào tổng chi
+    totalCost: items.reduce((s, i) => s + (isFoodBet(i, items) ? 0 : Math.max(0, Math.round(i.amount))), 0),
+    totalSponsored: items.reduce((s, i) => s + (isFoodBet(i, items) ? 0 : Math.max(0, Math.round(i.amount)) - netAmount(i)), 0),
     totalCharged: result.reduce((s, p) => s + p.total, 0),
   };
 }
@@ -440,7 +479,9 @@ export function sponsorThanks(split: SplitResult) {
  *  - chưa chọn đội: nếu 2 đội cùng mức thì đội không quan trọng → tính luôn; khác mức → chờ chọn đội (null)
  */
 export function settledTotal(c: PlayerCharge): number | null {
-  if (!c.pending) return c.total;
+  // Người được trả hộ: không ghi nợ riêng (đã cộng vào người trả hộ)
+  if (c.payerId != null) return null;
+  if (!c.pending) return c.total + c.covered;
   if (!c.choices) return null;
   return c.choices.A === c.choices.B ? c.choices.A : null;
 }

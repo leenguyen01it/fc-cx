@@ -1,0 +1,2 @@
+ALTER TABLE "match_players" ADD COLUMN "payer_id" integer;--> statement-breakpoint
+ALTER TABLE "match_players" ADD CONSTRAINT "match_players_payer_id_members_id_fk" FOREIGN KEY ("payer_id") REFERENCES "public"."members"("id") ON DELETE set null ON UPDATE no action;

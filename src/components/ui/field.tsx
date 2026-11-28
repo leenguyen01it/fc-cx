@@ -308,6 +308,7 @@ export function Segmented<T extends string>({
   size = "md",
   className,
   ariaLabel,
+  cols,
 }: {
   value: T;
   onChange: (v: T) => void;
@@ -315,12 +316,15 @@ export function Segmented<T extends string>({
   size?: "md" | "sm";
   className?: string;
   ariaLabel?: string;
+  /** Xếp thành lưới nhiều hàng (khi nhiều lựa chọn). */
+  cols?: number;
 }) {
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={cx("flex gap-1 rounded-2xl bg-card-2 p-1", className)}
+      className={cx(cols ? "grid" : "flex", "gap-1 rounded-2xl bg-card-2 p-1", className)}
+      style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}
     >
       {options.map((o) => {
         const on = o.value === value;

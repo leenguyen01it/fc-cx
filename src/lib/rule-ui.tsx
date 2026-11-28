@@ -17,7 +17,7 @@ export const RULE_HINTS: Record<SplitItem["rule"], string> = {
 };
 
 export function ruleDescription(
-  item: Pick<SplitItem, "rule" | "loserPct" | "bearer" | "includeNonEaters" | "drawMode" | "eatersOnly">,
+  item: Pick<SplitItem, "rule" | "loserPct" | "bearer" | "includeNonEaters" | "drawMode" | "eatersOnly" | "deductFood">,
 ) {
   const draw = item.drawMode === "half" ? "hoà: mỗi đội 50%" : "hoà: chia đều";
   switch (item.rule) {
@@ -25,14 +25,16 @@ export function ruleDescription(
       const who = item.eatersOnly ? " · người ăn" : "";
       return item.loserPct === 100
         ? `Đội thua bao hết${who} · ${draw}`
-        : item.loserPct === 50
+        : item.loserPct === 0
+          ? `Đội thắng bao hết${who} · ${draw}`
+          : item.loserPct === 50
           ? `Mỗi đội 50%${who}`
           : `Thua ${item.loserPct}% · thắng ${100 - item.loserPct}%${who} · ${draw}`;
     }
     case "bet":
       return `${item.bearer === "loser" ? "Đội thua" : "Đội thắng"} chịu${
         item.includeNonEaters ? "" : " (chỉ người có ăn)"
-      } · ${draw}`;
+      }${item.deductFood ? " · trừ vào tiền ăn" : ""} · ${draw}`;
     default:
       return RULE_LABELS[item.rule];
   }

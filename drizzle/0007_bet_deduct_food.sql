@@ -1,0 +1,1 @@
+ALTER TABLE "cost_items" ADD COLUMN "deduct_food" boolean DEFAULT false NOT NULL;

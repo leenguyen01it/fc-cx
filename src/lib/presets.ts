@@ -12,6 +12,7 @@ const base = {
   sponsorMemberId: null,
   sponsorCash: false,
   eatersOnly: false,
+  deductFood: false,
 } as const;
 
 export const PRESETS = {

@@ -17,10 +17,17 @@ export interface ZaloMatchInput {
 const payLine = (link?: string) => (link ? ["", `👀 Xem số tiền & kiểm tra đã đóng chưa: ${link}`] : []);
 
 const RULE_TEXT: Record<string, (i: SplitResult["items"][number]) => string> = {
-  ratio: (b) => (b.item.loserPct === 50 ? "50/50" : `${b.item.loserPct / 10}/${10 - b.item.loserPct / 10}`),
+  ratio: (b) => {
+    const l = b.item.loserPct;
+    if (l === 100) return "đội thua trả";
+    if (l === 0) return "đội thắng trả";
+    if (l === 50) return "50/50";
+    // 7/3 = thua 7 phần; đội thắng trả nhiều hơn thì ghi rõ
+    return l > 50 ? `${l / 10}/${10 - l / 10}` : `thắng ${(100 - l) / 10} · thua ${l / 10}`;
+  },
   eaters: (b) => `bổ đầu ${b.groups[0]?.count ?? 0} người đi ăn`,
   all: () => "chia đều",
-  bet: (b) => (b.item.bearer === "loser" ? "đội thua" : "đội thắng"),
+  bet: (b) => `${b.item.bearer === "loser" ? "đội thua" : "đội thắng"}${b.item.deductFood ? ", trừ vào tiền ăn" : ""}`,
 };
 
 export function buildSummaryText(m: ZaloMatchInput): string {
@@ -56,7 +63,11 @@ export function buildSummaryText(m: ZaloMatchInput): string {
     .filter((b) => b.item.amount > 0)
     .map((b) => {
       const net = netAmount(b.item);
-      const money = net < b.item.amount ? `${formatK(b.item.amount)} − ${formatK(b.item.amount - net)} ủng hộ` : formatK(b.item.amount);
+      const minus = [
+        net < b.item.amount ? `${formatK(b.item.amount - net)} ủng hộ` : "",
+        b.deducted > 0 ? `${formatK(b.deducted)} kèo` : "",
+      ].filter(Boolean);
+      const money = [formatK(b.item.amount), ...minus].join(" − ");
       return `${b.item.name} ${money} (${RULE_TEXT[b.item.rule](b)})`;
     });
   if (costs.length) lines.push(`💰 ${costs.join(" · ")}`);
@@ -71,6 +82,14 @@ export function buildSummaryText(m: ZaloMatchInput): string {
     for (const e of t.exceptions) {
       lines.push(`👉 ${nm(e.memberId)}${e.reason ? ` (${e.reason})` : ""}: ${formatK(e.total)}`);
     }
+  }
+
+  // Trả hộ: người dẫn khách chuyển luôn phần của khách
+  const hosts = split.players.filter((p) => p.covered > 0);
+  if (hosts.length) lines.push("");
+  for (const h of hosts) {
+    const guests = split.players.filter((g) => g.payerId === h.memberId).map((g) => nm(g.memberId));
+    lines.push(`🤝 ${nm(h.memberId)} trả hộ ${guests.join(", ")}: +${formatK(h.covered)}`);
   }
 
   lines.push(...payLine(m.link));

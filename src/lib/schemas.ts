@@ -188,6 +188,7 @@ export const costItemSchema = z.object({
   includeNonEaters: z.boolean(),
   drawMode: z.enum(["half", "all"]),
   eatersOnly: z.boolean().default(false),
+  deductFood: z.boolean().default(false),
   sponsorAmount: money(),
   sponsorName: z.string().trim().max(60, "Tối đa 60 ký tự"),
   /** Thành viên trong trận ủng hộ (null = người ngoài, chỉ ghi tên). */
@@ -196,6 +197,7 @@ export const costItemSchema = z.object({
   sponsorCash: z.boolean().default(false),
 })
   // Không ủng hộ thì bỏ thông tin người ủng hộ; người ngoài thì không có lựa chọn tiền mặt
+  .transform((it) => (it.rule === "bet" ? it : { ...it, deductFood: false }))
   .transform((it) =>
     it.sponsorAmount > 0
       ? { ...it, sponsorCash: it.sponsorMemberId != null && it.sponsorCash }
@@ -218,6 +220,9 @@ export const matchSchema = z
     voting: z.boolean().default(false),
     sizeA: z.number().int().min(0).max(30).nullable().default(null),
     sizeB: z.number().int().min(0).max(30).nullable().default(null),
+    /** Tên đội riêng của trận; trống = tên mặc định. */
+    teamAName: z.string().trim().max(12, "Tối đa 12 ký tự").default(""),
+    teamBName: z.string().trim().max(12, "Tối đa 12 ký tự").default(""),
     players: z
       .array(
         z
@@ -226,6 +231,7 @@ export const matchSchema = z
             team: z.enum(["A", "B"]).nullable(),
             ate: z.boolean(),
             pending: z.boolean().default(false),
+            payerId: z.number().int().positive().nullable().default(null),
           })
           // có đội thì không còn "chưa chọn"; người chỉ ăn luôn tính là có ăn
           .transform((p) =>
@@ -254,6 +260,18 @@ export const matchSchema = z
       if (ids.has(p.memberId)) ctx.addIssue({ code: "custom", path: ["players"], message: "Trùng người trong đội hình" });
       ids.add(p.memberId);
     }
+    m.players.forEach((p, i) => {
+      if (p.payerId == null) return;
+      const host = m.players.find((x) => x.memberId === p.payerId);
+      if (p.payerId === p.memberId || !host)
+        ctx.addIssue({ code: "custom", path: ["players", i, "payerId"], message: "Người trả hộ phải có trong trận" });
+      else if (host.payerId != null)
+        ctx.addIssue({ code: "custom", path: ["players", i, "payerId"], message: "Người trả hộ đang được người khác trả hộ" });
+      else if (p.pending)
+        ctx.addIssue({ code: "custom", path: ["players", i, "payerId"], message: "Chọn đội cho người được trả hộ" });
+    });
+    if (m.teamAName && m.teamAName.toLowerCase() === m.teamBName.toLowerCase())
+      ctx.addIssue({ code: "custom", path: ["teamBName"], message: "Tên 2 đội phải khác nhau" });
     if (!m.published) return;
 
     // ---- chỉ khi công bố kết quả ----
@@ -289,6 +307,18 @@ export const matchSchema = z
         ctx.addIssue({ code: "custom", path: ["items", i, "sponsorName"], message: "Chọn hoặc ghi tên người ủng hộ" });
       if (it.sponsorAmount > 0 && it.sponsorMemberId != null && !m.players.some((p) => p.memberId === it.sponsorMemberId))
         ctx.addIssue({ code: "custom", path: ["items", i, "sponsorName"], message: "Người ủng hộ không có trong trận" });
+    });
+    // Kèo trừ vào tiền ăn: cần có khoản tiền ăn đủ lớn
+    const food = m.items.find((it) => it.rule === "eaters");
+    const foodBets = m.items.filter((it) => it.rule === "bet" && it.deductFood);
+    m.items.forEach((it, i) => {
+      if (!(it.rule === "bet" && it.deductFood)) return;
+      if (!food) ctx.addIssue({ code: "custom", path: ["items", i, "deductFood"], message: "Chưa có khoản tiền ăn (bổ đầu người ăn)" });
+      else if (
+        foodBets.reduce((s, b) => s + Math.max(0, b.amount - b.sponsorAmount), 0) >
+        Math.max(0, food.amount - food.sponsorAmount)
+      )
+        ctx.addIssue({ code: "custom", path: ["items", i, "deductFood"], message: "Kèo lớn hơn tiền ăn" });
     });
     // Tiền ăn chỉ bổ đầu người đi ăn → không ai ăn thì khoản đó không thu được của ai
     if (!m.players.some((p) => p.ate))

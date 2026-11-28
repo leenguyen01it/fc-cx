@@ -1,6 +1,6 @@
 import { CloudRain, Vote, CalendarDays, ChevronRight, CircleCheck, FilePen, Hourglass } from "lucide-react";
 import Link from "next/link";
-import { getAllMatches, getOpenMatches, getTeamState } from "@/lib/data";
+import { getAllMatches, getOpenMatches, getTeamState, matchTeamNames } from "@/lib/data";
 import { formatDate, formatK, todayVN } from "@/lib/text";
 import { CreateMatchButton } from "./create-match";
 import { BallIcon, Badge, Card, CardHeader, Empty } from "@/components/ui";
@@ -37,7 +37,7 @@ export default async function AdminMatches() {
                       <span className="mt-0.5 text-sm font-extrabold">{d.short}</span>
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold">{m.cancelled ? "Đã huỷ" : m.scoreA != null ? `${state.settings.teamAName} ${m.scoreA} – ${m.scoreB} ${state.settings.teamBName}` : m.voting ? "Điểm danh" : "Chưa có tỷ số"}</p>
+                      <p className="font-bold">{m.cancelled ? "Đã huỷ" : m.scoreA != null ? `${matchTeamNames(state.settings, m).A} ${m.scoreA} – ${m.scoreB} ${matchTeamNames(state.settings, m).B}` : m.voting ? "Điểm danh" : "Chưa có tỷ số"}</p>
                       <p className="truncate text-xs text-muted">
                         {m.cancelled
                           ? m.cancelReason || "—"

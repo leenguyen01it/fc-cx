@@ -16,7 +16,6 @@ import {
 import Link from "next/link";
 import type { MatchBundle, TeamState } from "@/lib/data";
 import { netAmount, sponsorThanks, summarizeTotals, teamName, type Team } from "@/lib/split";
-import { teamNamesOf } from "@/lib/data";
 import { formatDate, formatDateTime, formatK, formatTime, formatVnd, memberPath } from "@/lib/text";
 import { transferContent } from "@/lib/reconcile";
 import { buildReminderText, buildSummaryText } from "@/lib/zalo";
@@ -51,14 +50,16 @@ export function MatchTab({
   const { match, split } = bundle;
   const st = state.settings;
   const name = (id: number) => state.memberById.get(id)?.name ?? "?";
-  const tn = teamNamesOf(st);
+  const tn = bundle.names;
 
   // Người chưa chọn đội tách riêng; họ chỉ vào sổ khi số tiền đã rõ
   const rows = split.players
     .filter((p) => !p.pending)
     .map((p) => {
       const c = state.chargeOf(match.id, p.memberId);
-      return { p, c, paid: !c || c.status === "paid" };
+      // Được trả hộ: trạng thái theo khoản của người trả hộ
+      const host = p.payerId != null ? state.chargeOf(match.id, p.payerId) : undefined;
+      return { p, c, paid: p.payerId != null ? !host || host.status === "paid" : !c || c.status === "paid" };
     });
   const pendingPlayers = split.players.filter((p) => p.pending);
   const pendingSettled = pendingPlayers
@@ -115,21 +116,22 @@ export function MatchTab({
     link: matchLink,
   });
   const unpaid = [
-    ...rows.filter((r) => !r.paid).map((r) => ({ name: name(r.p.memberId), remaining: r.c!.remaining })),
+    ...rows.filter((r) => !r.paid && r.p.payerId == null).map((r) => ({ name: name(r.p.memberId), remaining: r.c!.remaining })),
     ...pendingEntries.filter((e) => !e.paid).map((e) => ({ name: name(e.memberId), remaining: e.settled != null ? e.remaining : null })),
   ];
   const reminderText = buildReminderText(st.teamName, match.date, unpaid, matchLink);
   const net = split.totalCost - split.totalSponsored;
 
   // ---- Thẻ "Của bạn" ----
+  const covered = new Set(split.players.filter((p) => p.payerId != null).map((p) => p.memberId));
   const pendingLabels = {
     A: `${teamName("A", tn)}${outcomeOf("A") ? ` (${outcomeOf("A")})` : ""}`,
     B: `${teamName("B", tn)}${outcomeOf("B") ? ` (${outcomeOf("B")})` : ""}`,
   };
   const meMembers = state.members
-    .filter((m) => m.active || split.players.some((p) => p.memberId === m.id))
+    .filter((m) => (m.active || split.players.some((p) => p.memberId === m.id)) && !covered.has(m.id))
     .map((m) => ({ id: m.id, name: m.name }));
-  const meEntries: MeEntry[] = split.players.map((p) => {
+  const meEntries: MeEntry[] = split.players.filter((p) => !covered.has(p.memberId)).map((p) => {
     const c = state.chargeOf(match.id, p.memberId);
     const m = state.memberById.get(p.memberId)!;
     const role = p.pending
@@ -255,12 +257,18 @@ export function MatchTab({
                           </span>
                           <span className="tabular block text-xs text-muted">
                             {formatK(p.total)}
+                            {p.covered > 0 && ` + ${formatK(p.covered)} trả hộ`}
                             {!p.ate && " · không ăn"}
                             {c?.status === "partial" && ` · còn ${formatK(c.remaining)}`}
                           </span>
                         </span>
                       </Link>
-                      {paid ? (
+                      {p.payerId != null ? (
+                        <Badge tone={paid ? "paid" : "muted"}>
+                          {paid && <CircleCheck />}
+                          {name(p.payerId)} trả
+                        </Badge>
+                      ) : paid ? (
                         <Badge tone="paid">
                           <CircleCheck />
                           {c?.paidAt ? formatTime(c.paidAt) : "Đã trả"}
@@ -380,6 +388,18 @@ export function MatchTab({
                         <p className="text-xs text-muted">{ruleDescription(b.item)}</p>
                       </div>
                     </div>
+                    {b.deducted > 0 && (
+                      <div className="tabular mt-2 space-y-0.5 border-t border-line pt-2 text-sm">
+                        <p className="flex justify-between gap-2 text-brand">
+                          <span>Kèo góp vào</span>
+                          <span className="font-semibold">−{formatVnd(b.deducted)}</span>
+                        </p>
+                        <p className="flex justify-between gap-2">
+                          <span className="text-muted">Còn chia</span>
+                          <span className="font-bold">{formatVnd(netAmount(b.item) - b.deducted)}</span>
+                        </p>
+                      </div>
+                    )}
                     {sponsored > 0 && (
                       <div className="tabular mt-2 space-y-0.5 border-t border-line pt-2 text-sm">
                         <p className="flex justify-between gap-2 text-brand">

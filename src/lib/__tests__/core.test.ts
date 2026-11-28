@@ -572,3 +572,110 @@ describe("đá đối (không chia đội)", () => {
     expect(settledTotal(by(r, 1))).toBeNull();
   });
 });
+
+describe("trả hộ (khách do thành viên dẫn đến)", () => {
+  // 1-3 đội A, 4-6 đội B; 7 là khách của 1 (đội B)
+  const ps: SplitPlayer[] = [
+    ...[1, 2, 3].map((id) => ({ memberId: id, team: "A" as const, ate: true })),
+    ...[4, 5, 6].map((id) => ({ memberId: id, team: "B" as const, ate: true })),
+    { memberId: 7, team: "B", ate: true, payerId: 1 },
+  ];
+  const items = [
+    item({ name: "Sân", amount: 700_000, rule: "ratio", loserPct: 70 }),
+    item({ name: "Ăn", amount: 700_000, rule: "eaters" }),
+  ];
+  it("khách tính tiền như mọi người, cộng vào người trả hộ", () => {
+    const r = computeSplit(ps, items, 1, 3); // A thua
+    const guest = by(r, 7);
+    expect(guest.total).toBe(by(r, 4).total);
+    expect(settledTotal(guest)).toBeNull();
+    expect(by(r, 1).covered).toBe(guest.total);
+    expect(settledTotal(by(r, 1))).toBe(by(r, 1).total + guest.total);
+  });
+  it("người trả hộ chưa chọn đội: 2 mức đã gồm phần trả hộ", () => {
+    const r = computeSplit(
+      ps.map((p) => (p.memberId === 1 ? { ...p, team: null, pending: true } : p)),
+      items,
+      1,
+      3,
+      undefined,
+      { A: 3, B: 4 },
+    );
+    const g = by(r, 7).total;
+    const own = computeSplit(ps, items, 1, 3).players.find((p) => p.memberId === 1)!.total;
+    expect(by(r, 1).choices!.A).toBe(own + g);
+  });
+  it("người trả hộ không có trong trận → tự trả", () => {
+    const r = computeSplit([...ps.slice(1)], items, 1, 3);
+    expect(settledTotal(by(r, 7))).toBe(by(r, 7).total);
+  });
+});
+
+describe("kèo 1 triệu đội thua góp vào tiền ăn", () => {
+  // 5 vs 5, ai cũng ăn; tiền ăn 3tr = 1tr kèo (đội thua) + 2tr còn lại chia đều
+  const ps: SplitPlayer[] = Array.from({ length: 10 }, (_, i) => ({ memberId: i + 1, team: i < 5 ? "A" : "B", ate: true }));
+  it("đội thua = 1tr/5 + 2tr/10 + sân 7/3", () => {
+    const r = computeSplit(
+      ps,
+      [
+        item({ name: "Sân", amount: 1_000_000, rule: "ratio", loserPct: 70 }),
+        item({ name: "Kèo", amount: 1_000_000, rule: "bet" }),
+        item({ name: "Ăn", amount: 2_000_000, rule: "eaters" }),
+      ],
+      0,
+      2,
+    );
+    expect(by(r, 1).total).toBe(140_000 + 200_000 + 200_000);
+    expect(by(r, 6).total).toBe(60_000 + 200_000);
+  });
+});
+
+describe("kèo trừ vào tiền ăn", () => {
+  const ps: SplitPlayer[] = Array.from({ length: 10 }, (_, i) => ({ memberId: i + 1, team: i < 5 ? "A" : "B", ate: i !== 9 }));
+  const items = [
+    item({ name: "Sân", amount: 1_000_000, rule: "ratio", loserPct: 70 }),
+    item({ name: "Kèo", amount: 1_000_000, rule: "bet", deductFood: true }),
+    item({ name: "Ăn", amount: 2_800_000, rule: "eaters" }),
+  ];
+  it("nhập nguyên hoá đơn: đội thua góp 1tr, còn lại chia đều người ăn", () => {
+    const r = computeSplit(ps, items, 0, 2); // A thua, 9 người ăn
+    expect(by(r, 1).total).toBe(140_000 + 200_000 + 200_000);
+    expect(by(r, 6).total).toBe(60_000 + 200_000);
+    expect(by(r, 10).total).toBe(60_000); // không ăn
+    expect(r.totalCost).toBe(3_800_000);
+    expect(r.items[2].deducted).toBe(1_000_000);
+  });
+  it("chưa có tỷ số: chưa trừ", () => {
+    const r = computeSplit(ps, items, null, null);
+    expect(r.items[2].deducted).toBe(0);
+  });
+  it("hoà: kèo chia 2 đội, vẫn trừ vào tiền ăn", () => {
+    const r = computeSplit(ps, items, 1, 1);
+    expect(by(r, 1).total).toBe(100_000 + 100_000 + 200_000);
+  });
+});
+
+describe("thắng trả sân, thua góp kèo vào tiền ăn", () => {
+  const ps: SplitPlayer[] = Array.from({ length: 10 }, (_, i) => ({ memberId: i + 1, team: i < 5 ? "A" : "B", ate: true }));
+  const items = (loserPct: number) => [
+    item({ name: "Sân", amount: 1_000_000, rule: "ratio", loserPct }),
+    item({ name: "Kèo", amount: 1_000_000, rule: "bet", deductFood: true }),
+    item({ name: "Ăn", amount: 3_000_000, rule: "eaters" }),
+  ];
+  it("thắng bao sân", () => {
+    const r = computeSplit(ps, items(0), 0, 2); // A thua
+    expect(by(r, 1).total).toBe(200_000 + 200_000); // kèo + ăn
+    expect(by(r, 6).total).toBe(200_000 + 200_000); // sân + ăn
+  });
+  it("thắng 7, thua kèo + 3", () => {
+    const r = computeSplit(ps, items(30), 0, 2);
+    expect(by(r, 1).total).toBe(60_000 + 200_000 + 200_000);
+    expect(by(r, 6).total).toBe(140_000 + 200_000);
+  });
+  it("tin nhắn Zalo ghi rõ bên thắng trả", () => {
+    const r = computeSplit(ps, items(30), 0, 2);
+    const txt = buildSummaryText({ teamName: "FC", date: "2026-11-15", venue: "", scoreA: 0, scoreB: 2, split: r, names: new Map() });
+    expect(txt).toContain("thắng 7 · thua 3");
+    expect(txt).toContain("Ăn 3.000k − 1.000k kèo");
+  });
+});
