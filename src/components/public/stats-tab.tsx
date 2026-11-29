@@ -47,36 +47,35 @@ export function StatsTab({ state }: { state: TeamState }) {
       </div>
       <Card>
         <CardHeader icon={<ChartColumn />} title="Bảng thành tích" subtitle={`${finished.length} trận có kết quả`} />
-        <div className="overflow-x-auto">
-          <table className="tabular w-full text-sm">
-            <thead className="text-xs text-muted">
-              <tr className="border-b border-line">
-                <th className="py-2 pl-4 text-left font-semibold">Cầu thủ</th>
-                <th className="px-1 font-semibold">Trận</th>
-                <th className="px-1 font-semibold">T-H-B</th>
-                <th className="py-2 pr-4 pl-1 text-right font-semibold">%</th>
+        {/* Không bọc overflow: hàng tiêu đề phải dính theo trang khi cuộn */}
+        <table className="tabular w-full text-sm">
+          <thead className="text-xs text-muted [&_th]:sticky [&_th]:top-[env(safe-area-inset-top)] [&_th]:z-10 [&_th]:bg-card [&_th]:py-2.5 [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:shadow-[inset_0_-1px_0_var(--line)]">
+            <tr>
+              <th className="pl-4 text-left">Cầu thủ</th>
+              <th className="px-1">Trận</th>
+              <th className="px-1">Thắng-Hoà-Thua</th>
+              <th className="pr-4 pl-1 text-right">%</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map(({ m, s, rate }) => (
+              <tr key={m.id}>
+                <td className="w-full max-w-0 py-2 pr-1 pl-4">
+                  <Link href={memberPath(m.code)} className="flex items-center gap-2">
+                    <Avatar name={m.name} id={m.id} size="sm" />
+                    <span className="leading-tight font-semibold">{m.name}</span>
+                  </Link>
+                </td>
+                <td className="px-1 text-center">{s.played}</td>
+                <td className="px-1 text-center whitespace-nowrap">
+                  <span className="text-paid">{s.w}</span>-<span className="text-muted">{s.d}</span>-
+                  <span className="text-team-a">{s.l}</span>
+                </td>
+                <td className="py-2 pr-4 pl-1 text-right font-semibold">{Math.round(rate * 100)}</td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map(({ m, s, rate }) => (
-                <tr key={m.id}>
-                  <td className="py-2 pl-4">
-                    <Link href={memberPath(m.code)} className="flex items-center gap-2">
-                      <Avatar name={m.name} id={m.id} size="sm" />
-                      <span className="truncate font-semibold">{m.name}</span>
-                    </Link>
-                  </td>
-                  <td className="px-1 text-center">{s.played}</td>
-                  <td className="px-1 text-center whitespace-nowrap">
-                    <span className="text-paid">{s.w}</span>-<span className="text-muted">{s.d}</span>-
-                    <span className="text-team-a">{s.l}</span>
-                  </td>
-                  <td className="py-2 pr-4 pl-1 text-right font-semibold">{Math.round(rate * 100)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </Card>
     </div>
   );
