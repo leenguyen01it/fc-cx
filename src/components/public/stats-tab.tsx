@@ -38,6 +38,7 @@ export function StatsTab({ state }: { state: TeamState }) {
   }));
 
   const lastRank = ranked.at(-1)?.rank ?? 0;
+  const isLast = (rank: number) => rank > 1 && rank === lastRank;
 
   const topRate = rows.filter((r) => r.s.played >= 3)[0];
   const topPlayed = [...rows].sort((a, b) => b.s.played - a.s.played)[0];
@@ -70,7 +71,7 @@ export function StatsTab({ state }: { state: TeamState }) {
             {ranked.map(({ m, s, rate, rank }) => (
               <tr key={m.id} className={cx(rank === 1 && "bg-amber-400/10")}>
                 <td className="py-2 pr-2 pl-3">
-                  <Rank rank={rank} />
+                  <Rank rank={rank} last={isLast(rank)} />
                 </td>
                 <td className="w-full max-w-0 py-2 pr-1">
                   <Link href={memberPath(m.code)} className="flex items-center gap-2">
@@ -79,7 +80,7 @@ export function StatsTab({ state }: { state: TeamState }) {
                     </span>
                     <span className="min-w-0 space-y-1">
                       <span className="block leading-tight font-semibold">{m.name}</span>
-                      {rank === lastRank && lastRank > 1 && <Badge tone="a">Bét</Badge>}
+                      {isLast(rank) && <Badge tone="a">Bét</Badge>}
                     </span>
                   </Link>
                 </td>
@@ -98,13 +99,22 @@ export function StatsTab({ state }: { state: TeamState }) {
   );
 }
 
-function Rank({ rank }: { rank: number }) {
+/** Vàng / bạc / đồng cho top 3, đỏ cho hạng bét, còn lại trung tính. */
+function rankStyle(rank: number, last: boolean) {
+  if (rank === 1) return "bg-amber-400 text-amber-950 shadow-sm ring-2 ring-amber-400/30";
+  if (last) return "bg-team-a-soft text-team-a";
+  if (rank === 2) return "bg-slate-300 text-slate-800 shadow-sm";
+  if (rank === 3) return "bg-amber-700 text-white shadow-sm";
+  return "border border-line bg-card-2 text-muted";
+}
+
+function Rank({ rank, last }: { rank: number; last: boolean }) {
   const first = rank === 1;
   return (
     <span
       className={cx(
         "relative mx-auto flex size-7 items-center justify-center rounded-full text-xs font-bold",
-        first ? "bg-amber-400 text-amber-950 shadow-sm ring-2 ring-amber-400/30" : "border border-line bg-card-2 text-muted",
+        rankStyle(rank, last),
       )}
     >
       {first && <Crown className="absolute -top-2.5 size-3.5 fill-amber-400 text-amber-600" aria-hidden />}
