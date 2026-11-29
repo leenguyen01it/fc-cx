@@ -37,7 +37,7 @@ export function StatsTab({ state }: { state: TeamState }) {
   const lastRank = rows.at(-1)?.rank ?? 0;
   const isLast = (rank: number) => rank > 1 && rank === lastRank;
 
-  const topRate = rows.filter((r) => r.s.played >= 3)[0];
+  const topWins = rows.find((r) => r.s.w > 0);
   const topPlayed = [...rows].sort((a, b) => b.s.played - a.s.played)[0];
 
   return (
@@ -47,8 +47,8 @@ export function StatsTab({ state }: { state: TeamState }) {
         <Highlight
           icon={<Trophy />}
           title="Thắng nhiều nhất"
-          name={topRate?.m.name}
-          value={topRate ? `${Math.round(topRate.rate * 100)}%` : "≥3 trận"}
+          name={topWins?.m.name}
+          value={topWins ? `${topWins.s.w} trận` : "—"}
         />
       </div>
       <Card>
@@ -111,7 +111,7 @@ export function StatsTab({ state }: { state: TeamState }) {
 }
 
 function RankingRules() {
-  const order = ["% thắng cao hơn", "Nhiều trận thắng hơn", "Ít trận thua hơn", "Đá nhiều trận hơn", "Bằng hết thì đồng hạng"];
+  const order = ["Nhiều trận thắng hơn", "% thắng cao hơn", "Đá nhiều trận hơn", "Ít trận thua hơn", "Bằng hết thì đồng hạng"];
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-brand-soft p-3 text-center">

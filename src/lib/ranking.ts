@@ -8,9 +8,9 @@ export interface WinRecord {
 
 export const winRate = (s: WinRecord) => (s.played ? s.w / s.played : 0);
 
-/** % thắng → nhiều trận thắng → ít trận thua → đá nhiều trận. 0 = đồng hạng. */
+/** Nhiều trận thắng → % thắng → đá nhiều trận → ít trận thua. 0 = đồng hạng. */
 export const compareRecords = (a: WinRecord, b: WinRecord) =>
-  winRate(b) - winRate(a) || b.w - a.w || a.l - b.l || b.played - a.played;
+  b.w - a.w || winRate(b) - winRate(a) || b.played - a.played || a.l - b.l;
 
 /** Sắp xếp và gắn hạng; đồng hạng thì hạng sau nhảy số (1, 1, 3). */
 export function rankRecords<T extends { s: WinRecord }>(rows: T[]): (T & { rank: number })[] {

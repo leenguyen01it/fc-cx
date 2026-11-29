@@ -10,19 +10,17 @@ const rank = (...recs: string[]) =>
     }),
   ).map((r) => [r.id, r.rank]);
 
-describe("xếp hạng theo % thắng", () => {
-  it("% thắng cao hơn đứng trên", () => {
-    expect(rank("1-0-1", "2-1-0")).toEqual([["2-1-0", 1], ["1-0-1", 2]]);
+describe("xếp hạng theo số trận thắng", () => {
+  it("thắng → % thắng → số trận đá", () => {
+    const order = ["8-0-2", "3-0-7", "2-1-0", "1-0-0", "0-1-3", "0-0-3", "0-0-2"];
+    expect(rank(...[...order].reverse())).toEqual(order.map((id, i) => [id, i + 1]));
   });
-  it("cùng %: nhiều trận thắng hơn đứng trên", () => {
-    expect(rank("1-0-1", "2-0-2")).toEqual([["2-0-2", 1], ["1-0-1", 2]]);
+  it("cùng số thắng: % thắng cao hơn đứng trên", () => {
+    expect(rank("2-0-2", "2-0-1")).toEqual([["2-0-1", 1], ["2-0-2", 2]]);
   });
-  it("cùng số thắng: ít trận thua hơn đứng trên", () => {
-    expect(rank("0-0-3", "0-0-2")).toEqual([["0-0-2", 1], ["0-0-3", 2]]);
+  it("cùng số trận: ít trận thua hơn đứng trên", () => {
     expect(rank("0-0-3", "0-3-0")).toEqual([["0-3-0", 1], ["0-0-3", 2]]);
-  });
-  it("cùng số thua: đá nhiều trận hơn đứng trên", () => {
-    expect(rank("0-0-2", "0-1-2")).toEqual([["0-1-2", 1], ["0-0-2", 2]]);
+    expect(rank("2-0-1", "2-1-0")).toEqual([["2-1-0", 1], ["2-0-1", 2]]);
   });
   it("bằng hết thì đồng hạng, hạng sau nhảy số", () => {
     expect(rank("2-1-0", "2-1-0", "0-0-1").map((r) => r[1])).toEqual([1, 1, 3]);
