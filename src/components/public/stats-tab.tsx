@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { TeamState } from "@/lib/data";
 import { formatK, memberPath } from "@/lib/text";
-import { ChartColumn, Drumstick, Flame, Trophy } from "lucide-react";
+import { ChartColumn, Flame, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar, Card, CardHeader, Empty } from "../ui";
 
@@ -33,28 +33,21 @@ export function StatsTab({ state }: { state: TeamState }) {
 
   const rows = [...stats.entries()]
     .map(([id, s]) => ({ m: state.memberById.get(id)!, s, rate: s.played ? s.w / s.played : 0 }))
-    .filter((r) => r.m)
+    .filter((r) => r.m && !r.m.guest) // không thống kê khách
     .sort((a, b) => b.rate - a.rate || b.s.played - a.s.played);
 
-  const topBet = [...rows].sort((a, b) => b.s.betMoney - a.s.betMoney)[0];
   const topRate = rows.filter((r) => r.s.played >= 3)[0];
   const topPlayed = [...rows].sort((a, b) => b.s.played - a.s.played)[0];
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Highlight icon={<Flame />} title="Chăm nhất" name={topPlayed?.m.name} value={`${topPlayed?.s.played ?? 0} trận`} />
         <Highlight
           icon={<Trophy />}
           title="Thắng nhiều"
           name={topRate?.m.name}
           value={topRate ? `${Math.round(topRate.rate * 100)}%` : "≥3 trận"}
-        />
-        <Highlight
-          icon={<Drumstick />}
-          title="Vua gánh kèo"
-          name={topBet && topBet.s.betMoney > 0 ? topBet.m.name : undefined}
-          value={topBet && topBet.s.betMoney > 0 ? formatK(topBet.s.betMoney) : "—"}
         />
       </div>
       <Card>

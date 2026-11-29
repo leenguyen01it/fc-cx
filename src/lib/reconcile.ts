@@ -53,7 +53,9 @@ export function parseTransferContent(raw: string, prefix: string, codes: string[
  * → tìm thành viên có họ tên đầy đủ (không dấu, ≥ 2 chữ) nằm liền trong nội dung.
  * Tên ngắn nằm trong tên dài hơn cùng chỗ thì bỏ ("VAN HUNG" trong "NGUYEN VAN HUNG").
  * Một người có thể có nhiều tên (tên chủ tài khoản, tên Zalo…); minWords mặc định 2.
- * Trả về id chỉ khi đúng 1 người khớp; nhiều người / không ai → null.
+ * Nhiều người khớp → lấy tên đứng đầu: nội dung liên ngân hàng ghi người gửi trước, người nhận sau
+ * ("... CT tu 105... TRAN VAN THIN toi 056... NGUYEN QUANG CHIEN tai MB").
+ * Không ai khớp, hoặc nhiều người trùng tên ở vị trí đầu → null.
  */
 export function matchSenderName(raw: string, people: { id: number; name: string; minWords?: number }[]): number | null {
   const tokens = normalizeContent(raw).split(" ").filter(Boolean);
@@ -70,7 +72,8 @@ export function matchSenderName(raw: string, people: { id: number; name: string;
   const kept = hits.filter(
     (h) => !hits.some((o) => o !== h && o.start <= h.start && o.end >= h.end && o.end - o.start > h.end - h.start),
   );
-  const ids = new Set(kept.map((h) => h.id));
+  const first = Math.min(...kept.map((h) => h.start));
+  const ids = new Set(kept.filter((h) => h.start === first).map((h) => h.id));
   return ids.size === 1 ? [...ids][0] : null;
 }
 

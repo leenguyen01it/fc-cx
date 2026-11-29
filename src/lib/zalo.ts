@@ -16,8 +16,11 @@ export interface ZaloMatchInput {
 
 const payLine = (link?: string) => (link ? ["", `👀 Xem số tiền & kiểm tra đã đóng chưa: ${link}`] : []);
 
-const RULE_TEXT: Record<string, (i: SplitResult["items"][number]) => string> = {
-  ratio: (b) => {
+const drawText = (b: SplitResult["items"][number]) => `hoà, ${b.item.drawMode === "half" ? "50/50" : "chia đều"}`;
+
+const RULE_TEXT: Record<string, (i: SplitResult["items"][number], draw: boolean) => string> = {
+  ratio: (b, draw) => {
+    if (draw) return drawText(b);
     const l = b.item.loserPct;
     if (l === 100) return "đội thua trả";
     if (l === 0) return "đội thắng trả";
@@ -27,7 +30,7 @@ const RULE_TEXT: Record<string, (i: SplitResult["items"][number]) => string> = {
   },
   eaters: (b) => `bổ đầu ${b.groups[0]?.count ?? 0} người đi ăn`,
   all: () => "chia đều",
-  bet: (b) => `${b.item.bearer === "loser" ? "đội thua" : "đội thắng"}${b.item.deductFood ? ", trừ vào tiền ăn" : ""}`,
+  bet: (b, draw) => `${draw ? drawText(b) : b.item.bearer === "loser" ? "đội thua" : "đội thắng"}${b.item.deductFood ? ", trừ vào tiền ăn" : ""}`,
 };
 
 export function buildSummaryText(m: ZaloMatchInput): string {
@@ -68,7 +71,7 @@ export function buildSummaryText(m: ZaloMatchInput): string {
         b.deducted > 0 ? `${formatK(b.deducted)} kèo` : "",
       ].filter(Boolean);
       const money = [formatK(b.item.amount), ...minus].join(" − ");
-      return `${b.item.name} ${money} (${RULE_TEXT[b.item.rule](b)})`;
+      return `${b.item.name} ${money} (${RULE_TEXT[b.item.rule](b, split.outcome === "draw")})`;
     });
   if (costs.length) lines.push(`💰 ${costs.join(" · ")}`);
   for (const t of sponsorThanks(split)) {

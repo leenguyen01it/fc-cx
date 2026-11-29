@@ -1,7 +1,7 @@
 import { ChartColumn, Clock, Handshake, MapPin, ShieldCheck, Trophy, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { getMatchLogs, getOpenMatches, getTeamState } from "@/lib/data";
+import { getOpenMatches, getTeamState } from "@/lib/data";
 import { formatDate } from "@/lib/text";
 import { isAdmin } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
@@ -59,7 +59,6 @@ export default async function Home(props: PageProps<"/">) {
 
   const bundle = current?.kind === "done" ? current.bundle : undefined;
   const openMatch = current?.kind === "open" ? current.open : undefined;
-  const logs = bundle && tab === "tran" ? await getMatchLogs(bundle.match.id) : [];
 
   const options: MatchOption[] = entries.map((e) => {
     const d = formatDate(e.date);
@@ -196,7 +195,7 @@ export default async function Home(props: PageProps<"/">) {
         {tab === "tran" && m && <MatchPicker options={options} current={m.id} />}
         {tab === "tran" &&
           (bundle ? (
-            <MatchTab state={state} bundle={bundle} logs={logs} admin={admin} siteUrl={base} />
+            <MatchTab state={state} bundle={bundle} admin={admin} siteUrl={base} />
           ) : openMatch ? (
             <RsvpPanel
               matchId={openMatch.match.id}

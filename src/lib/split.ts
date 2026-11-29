@@ -3,6 +3,8 @@
  * (màn admin xem trước kết quả ngay khi đang nhập).
  */
 
+import { formatK } from "./text";
+
 export type Team = "A" | "B";
 export type Outcome = "A" | "B" | "draw";
 
@@ -88,11 +90,30 @@ export interface PlayerCharge {
   total: number;
 }
 
+/** Một nhóm người chịu: base × pct% ÷ divisor = perPerson (đã làm tròn lên nghìn). */
+export interface SplitGroup {
+  label: string;
+  count: number;
+  perPerson: number;
+  base: number;
+  /** 100 = chịu toàn bộ. */
+  pct: number;
+  /** Số người chia thực tế – có thể lẻ khi còn người chưa chọn đội (count là số làm tròn). */
+  divisor: number;
+}
+
+/** "1.000k × 70% ÷ 7 = 100k"; làm tròn thì ghi "≈". */
+export function splitFormula(g: SplitGroup): string {
+  const n = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(g.divisor);
+  const exact = Math.abs((g.base * g.pct) / 100 / g.divisor - g.perPerson) < 0.5;
+  return `${formatK(g.base)}${g.pct < 100 ? ` × ${g.pct}%` : ""} ÷ ${n} ${exact ? "=" : "≈"} ${formatK(g.perPerson)}`;
+}
+
 /** Mô tả cách chia một khoản, để hiển thị cho mọi người hiểu. */
 export interface ItemBreakdown {
   item: SplitItem;
   /** Các nhóm người chịu và mức mỗi người, ví dụ "Đội thua · 7 người · 43k". */
-  groups: { label: string; count: number; perPerson: number }[];
+  groups: SplitGroup[];
   collected: number;
   /** Tiền ủng hộ cộng vào khoản chuyển của người ủng hộ (0 = người ngoài / tiền mặt). */
   sponsorDue: number;
@@ -121,8 +142,6 @@ export interface SplitResult {
   totalCost: number;
   /** Tổng tiền được ủng hộ. */
   totalSponsored: number;
-  /** Tổng phải thu từ mọi người (sau làm tròn). */
-  totalCharged: number;
 }
 
 export const ROUND_UNIT = 1000;
@@ -204,8 +223,17 @@ export function computeSplit(
 
   const breakdowns: ItemBreakdown[] = [];
 
-  const assign = (item: SplitItem, group: SplitPlayer[], share: number, label: string, bd: ItemBreakdown, divisor?: number) => {
+  const assign = (
+    item: SplitItem,
+    group: SplitPlayer[],
+    base: number,
+    label: string,
+    bd: ItemBreakdown,
+    divisor?: number,
+    pct = 100,
+  ) => {
     const n = divisor ?? group.length;
+    const share = (base * pct) / 100;
     if (n <= 0 || share <= 0) return;
     const per = roundUp(share / n);
     for (const p of group) {
@@ -213,7 +241,7 @@ export function computeSplit(
       c.lines.push({ itemId: item.id, name: item.name, amount: per });
       c.total += per;
     }
-    bd.groups.push({ label, count: Math.round(n), perPerson: per });
+    bd.groups.push({ label, count: Math.round(n), perPerson: per, base, pct, divisor: n });
     bd.collected += per * group.length;
   };
 
@@ -223,8 +251,8 @@ export function computeSplit(
   const splitTeams = (
     item: SplitItem,
     pool: SplitPlayer[],
-    shareA: number,
-    shareB: number,
+    base: number,
+    pctA: number,
     bd: ItemBreakdown,
     useSizes = true,
   ) => {
@@ -232,10 +260,10 @@ export function computeSplit(
     const b = ofTeam(pool, "B");
     const nA = useSizes ? sizeOf(pool, "A") : estimateOf(pool, "A");
     const nB = useSizes ? sizeOf(pool, "B") : estimateOf(pool, "B");
-    if (nA === 0) return assign(item, b, shareA + shareB, teamLabel("B", outcome, names), bd, nB);
-    if (nB === 0) return assign(item, a, shareA + shareB, teamLabel("A", outcome, names), bd, nA);
-    assign(item, a, shareA, teamLabel("A", outcome, names), bd, nA);
-    assign(item, b, shareB, teamLabel("B", outcome, names), bd, nB);
+    if (nA === 0) return assign(item, b, base, teamLabel("B", outcome, names), bd, nB);
+    if (nB === 0) return assign(item, a, base, teamLabel("A", outcome, names), bd, nA);
+    assign(item, a, base, teamLabel("A", outcome, names), bd, nA, pctA);
+    assign(item, b, base, teamLabel("B", outcome, names), bd, nB, 100 - pctA);
   };
 
   // Kèo trừ vào tiền ăn: có kết quả thì kèo đã thu → tiền ăn còn lại mới chia đều người ăn
@@ -295,20 +323,11 @@ export function computeSplit(
         const sized = !item.eatersOnly;
         if (outcome === "draw") {
           if (item.drawMode === "all") assign(item, pool, rest, "Tất cả (hoà)", bd);
-          else splitTeams(item, pool, rest / 2, rest / 2, bd, sized);
+          else splitTeams(item, pool, rest, 50, bd, sized);
           break;
         }
-        const pct = Math.min(100, Math.max(0, item.loserPct)) / 100;
-        const loserShare = rest * pct;
-        const winnerShare = rest - loserShare;
-        splitTeams(
-          item,
-          pool,
-          loser === "A" ? loserShare : winnerShare,
-          loser === "B" ? loserShare : winnerShare,
-          bd,
-          sized,
-        );
+        const pct = Math.min(100, Math.max(0, item.loserPct));
+        splitTeams(item, pool, rest, loser === "A" ? pct : 100 - pct, bd, sized);
         break;
       }
 
@@ -319,7 +338,7 @@ export function computeSplit(
         const useSizes = item.includeNonEaters;
         if (outcome === "draw") {
           if (item.drawMode === "all") assign(item, pool, amount, "Tất cả (hoà)", bd);
-          else splitTeams(item, pool, amount / 2, amount / 2, bd, useSizes);
+          else splitTeams(item, pool, amount, 50, bd, useSizes);
           break;
         }
         const bearerTeam = item.bearer === "loser" ? loser! : winner!;
@@ -370,7 +389,6 @@ export function computeSplit(
     // Kèo trừ vào tiền ăn nằm sẵn trong hoá đơn ăn → không cộng thêm vào tổng chi
     totalCost: items.reduce((s, i) => s + (isFoodBet(i, items) ? 0 : Math.max(0, Math.round(i.amount))), 0),
     totalSponsored: items.reduce((s, i) => s + (isFoodBet(i, items) ? 0 : Math.max(0, Math.round(i.amount)) - netAmount(i)), 0),
-    totalCharged: result.reduce((s, p) => s + p.total, 0),
   };
 }
 

@@ -22,7 +22,7 @@ export type IngestResult =
  *  - có mã đội + đúng mã thành viên → matched (tự trừ nợ)
  *  - có mã đội nhưng không rõ ai     → pending (admin chọn tên)
  *  - không có mã đội                 → pending nếu là tài khoản riêng của đội, ngược lại bỏ qua
- *  - không rõ mã nhưng nội dung có họ tên đúng 1 thành viên VÀ số tiền khớp đúng 1 khoản người đó
+ *  - không rõ mã nhưng nội dung có họ tên thành viên (nhiều tên thì lấy tên đầu) VÀ số tiền khớp đúng 1 khoản người đó
  *    đang nợ (VD chuyển cho người nhận đã lưu, ngân hàng tự ghi "NGUYEN VAN HUNG chuyen tien") → matched
  *  - chuyển qua nút của Zalo ("Hung Beo chuyen khoan nhanh qua Zalo") → so thêm tên Zalo, cùng điều kiện số tiền
  */

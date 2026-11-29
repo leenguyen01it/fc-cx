@@ -4,8 +4,6 @@ import {
   CircleCheck,
   CreditCard,
   Gift,
-  History,
-  Landmark,
   Receipt,
   Send,
   StickyNote,
@@ -15,8 +13,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { MatchBundle, TeamState } from "@/lib/data";
-import { netAmount, sponsorThanks, summarizeTotals, teamName, type Team } from "@/lib/split";
-import { formatDate, formatDateTime, formatK, formatTime, formatVnd, memberPath } from "@/lib/text";
+import { netAmount, splitFormula, sponsorThanks, summarizeTotals, teamName, type Team } from "@/lib/split";
+import { formatDate, formatK, formatTime, formatVnd, memberPath } from "@/lib/text";
 import { transferContent } from "@/lib/reconcile";
 import { buildReminderText, buildSummaryText } from "@/lib/zalo";
 import { RULE_ICONS, ruleDescription } from "@/lib/rule-ui";
@@ -36,7 +34,6 @@ const TEAM_STYLE: Record<Team, { dot: string; text: string; soft: string }> = {
 export function MatchTab({
   state,
   bundle,
-  logs,
   admin = false,
   siteUrl,
 }: {
@@ -45,7 +42,6 @@ export function MatchTab({
   siteUrl: string;
   state: TeamState;
   bundle: MatchBundle;
-  logs: { at: Date; detail: string }[];
 }) {
   const { match, split } = bundle;
   const st = state.settings;
@@ -305,7 +301,7 @@ export function MatchTab({
 
       {/* Tổng kết trận */}
       <Card>
-        <details className="group">
+        <details open className="group">
           <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
         <CardHeader icon={<Receipt />} title="Tổng kết trận" subtitle="Đội hình · chi phí · cách chia"
               right={<ChevronDown className="size-5 text-muted transition group-open:rotate-180" />}
@@ -385,7 +381,7 @@ export function MatchTab({
                           <span className="truncate font-semibold">{b.item.name}</span>
                           <span className="tabular font-bold">{formatVnd(b.item.amount)}</span>
                         </div>
-                        <p className="text-xs text-muted">{ruleDescription(b.item)}</p>
+                        <p className="text-xs text-muted">{ruleDescription(b.item, split.outcome)}</p>
                       </div>
                     </div>
                     {b.deducted > 0 && (
@@ -421,13 +417,16 @@ export function MatchTab({
                       </div>
                     )}
                     {b.groups.length > 0 && (
-                      <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-sm">
+                      <ul className="mt-2 space-y-1.5 border-t border-line pt-2 text-sm">
                         {b.groups.map((g) => (
-                          <li key={g.label} className="flex justify-between gap-2">
-                            <span className="text-muted">
-                              {g.label} · {g.count} người
-                            </span>
-                            <span className="tabular font-semibold">{formatK(g.perPerson)}/người</span>
+                          <li key={g.label}>
+                            <p className="flex justify-between gap-2">
+                              <span className="text-muted">
+                                {g.label} · {g.count} người
+                              </span>
+                              <span className="tabular shrink-0 font-semibold">{formatK(g.perPerson)}/người</span>
+                            </p>
+                            <p className="tabular text-xs text-muted">{splitFormula(g)}</p>
                           </li>
                         ))}
                       </ul>
@@ -451,9 +450,6 @@ export function MatchTab({
                 <span className="font-bold">Cả đội chia</span>
                 <span className="font-extrabold">{formatVnd(net)}</span>
               </p>
-              {split.totalCharged > net && (
-                <p className="text-xs text-muted">Dư làm tròn: {formatK(split.totalCharged - net)}</p>
-              )}
             </div>
           </div>
 
@@ -491,41 +487,11 @@ export function MatchTab({
             </div>
           )}
 
-          {st.accountNo && (
-            <div className="flex gap-3 rounded-2xl border border-line p-3 text-sm">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                <Landmark className="size-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="font-semibold">
-                  {st.bankName} · <span className="font-mono">{st.accountNo}</span>
-                </p>
-                <p className="text-muted">{st.accountName}</p>
-              </div>
-            </div>
-          )}
-
           {match.note && (
             <div className="flex gap-3 rounded-2xl border border-dashed border-line p-3 text-sm">
               <StickyNote className="size-5 shrink-0 text-muted" />
               <p className="whitespace-pre-line">{match.note}</p>
             </div>
-          )}
-
-          {logs.length > 0 && (
-            <details className="group rounded-2xl bg-card-2 px-3 py-2 text-xs text-muted">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold">
-                <History className="size-4" />
-                Lịch sử chỉnh sửa ({logs.length})
-              </summary>
-              <ul className="mt-2 space-y-1">
-                {logs.map((l, i) => (
-                  <li key={i}>
-                    <b>{formatDateTime(l.at)}</b>: {l.detail}
-                  </li>
-                ))}
-              </ul>
-            </details>
           )}
         </div>
         </details>

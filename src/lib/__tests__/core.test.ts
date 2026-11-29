@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { computeSplit, settledTotal, sponsorThanks, summarizeTotals, teamFromAmount, type SplitItem, type SplitPlayer } from "../split";
+import { computeSplit, settledTotal, splitFormula, sponsorThanks, summarizeTotals, teamFromAmount, type SplitItem, type SplitPlayer } from "../split";
 import { allocate } from "../ledger";
 import { buildVietQr, crc16 } from "../vietqr";
 import { matchSenderName, parseTransferContent, senderCandidates, senderNameOf } from "../reconcile";
 import { suggestCode } from "../text";
 import { transferContent } from "../reconcile";
 import { bankAppDeeplink } from "../vietqr";
+import { ruleDescription } from "../rule-ui";
 import { buildReminderText, buildSummaryText } from "../zalo";
 
 const item = (p: Partial<SplitItem>): SplitItem => ({
@@ -238,7 +239,8 @@ describe("tiền ăn chỉ bổ đầu người đi ăn", () => {
   const r = computeSplit(ps, [item({ name: "Ăn", amount: 500_000, rule: "eaters" })], 2, 1);
   it("3 người ăn chia đều, làm tròn lên nghìn; người không ăn không phải trả", () => {
     expect([1, 2, 3, 4, 5].map((id) => by(r, id).total)).toEqual([167_000, 0, 167_000, 0, 167_000]);
-    expect(r.items[0].groups).toEqual([{ label: "Người đi ăn", count: 3, perPerson: 167_000 }]);
+    expect(r.items[0].groups).toMatchObject([{ label: "Người đi ăn", count: 3, perPerson: 167_000 }]);
+    expect(splitFormula(r.items[0].groups[0])).toBe("500k ÷ 3 ≈ 167k");
   });
 });
 
@@ -306,10 +308,21 @@ describe("matchSenderName", () => {
     const z3 = "TRAN MINH NAM chuyen khoan nhanh qua Zalo";
     expect(matchSenderName(z3, senderCandidates(z3, mems))).toBe(3);
   });
-  it("không rõ hoặc nhiều người → null", () => {
+  it("nhiều tên thì lấy tên đầu: nội dung kèm tên người nhận vẫn nhận ra người gửi", () => {
+    const raw =
+      "MBVCB.17260276733.726837.TRAN VAN THIN chuyen tien.CT tu 1052617211 TRAN VAN THIN toi 0563056868 NGUYEN QUANG CHIEN tai MB- Ma GD ACSP/ fc72";
+    const mems = [
+      { id: 1, name: "Chiến", bankHolder: "NGUYEN QUANG CHIEN", zaloName: "" },
+      { id: 2, name: "Thìn", bankHolder: "TRAN VAN THIN", zaloName: "" },
+    ];
+    expect(matchSenderName(raw, senderCandidates(raw, mems))).toBe(2);
+    expect(matchSenderName("NGUYEN VAN HUNG tra LE ANH TUAN", people)).toBe(1);
+  });
+  it("không rõ hoặc trùng tên → null", () => {
     expect(matchSenderName("chuyen tien", people)).toBeNull();
     expect(matchSenderName("HAI chuyen tien", people)).toBeNull(); // tên 1 chữ không dùng
-    expect(matchSenderName("NGUYEN VAN HUNG tra LE ANH TUAN", people)).toBeNull();
+    const same = [...people, { id: 6, name: "Nguyễn Văn Hùng" }];
+    expect(matchSenderName("NGUYEN VAN HUNG chuyen tien", same)).toBeNull();
   });
 });
 
@@ -371,6 +384,25 @@ describe("nội dung chuyển khoản & deeplink", () => {
     expect(tn).toBe("CXHUNG CK da bong tran 15");
     expect(tn.length).toBeLessThanOrEqual(25);
     expect(link.endsWith("&ba=0123@icb&url=https://x/the/HUNG")).toBe(true);
+  });
+});
+
+describe("có kết quả thì chỉ ghi kèo áp dụng", () => {
+  const items = [item({ name: "Sân", amount: 700_000, rule: "ratio", loserPct: 70 })];
+  const zalo = (a: number, b: number) =>
+    buildSummaryText({ teamName: "FC", date: "2026-11-15", venue: "", scoreA: a, scoreB: b,
+      split: computeSplit(players, items, a, b), names: new Map() });
+  it("thắng thua: 7/3 kèm phép chia", () => {
+    const r = computeSplit(players, items, 0, 2);
+    expect(ruleDescription(items[0], r.outcome)).toBe("Thua 7 · thắng 3");
+    expect(r.items[0].groups.map(splitFormula)).toEqual(["700k × 70% ÷ 7 = 70k", "700k × 30% ÷ 7 = 30k"]);
+    expect(zalo(0, 2)).toContain("Sân 700k (7/3)");
+  });
+  it("hoà: 50/50 kèm phép chia", () => {
+    const r = computeSplit(players, items, 1, 1);
+    expect(ruleDescription(items[0], r.outcome)).toBe("Hoà · 50/50");
+    expect(r.items[0].groups.map(splitFormula)).toEqual(["700k × 50% ÷ 7 = 50k", "700k × 50% ÷ 7 = 50k"]);
+    expect(zalo(1, 1)).toContain("Sân 700k (hoà, 50/50)");
   });
 });
 
