@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { TeamState } from "@/lib/data";
-import { computeStandings, MIN_RANKED_GAMES } from "@/lib/ranking";
+import { rankRecords, winRate, type WinRecord } from "@/lib/ranking";
 import { memberPath } from "@/lib/text";
 import { ChartColumn, CircleHelp, Crown, Flame, Trophy } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
@@ -8,7 +8,19 @@ import { SheetButton } from "../sheet-button";
 import { Avatar, Badge, Card, CardHeader, cx, Empty } from "../ui";
 
 export function StatsTab({ state }: { state: TeamState }) {
+  const stats = new Map<number, WinRecord>();
   const finished = state.bundles.filter((b) => b.split.outcome);
+  for (const b of finished) {
+    for (const p of b.split.players) {
+      if (!p.team) continue; // chỉ ăn – không tính thành tích
+      const s = stats.get(p.memberId) ?? { played: 0, w: 0, d: 0, l: 0 };
+      s.played++;
+      if (b.split.outcome === "draw") s.d++;
+      else if (b.split.winner === p.team) s.w++;
+      else s.l++;
+      stats.set(p.memberId, s);
+    }
+  }
   if (finished.length === 0)
     return (
       <Card>
@@ -16,22 +28,16 @@ export function StatsTab({ state }: { state: TeamState }) {
       </Card>
     );
 
-  const standings = computeStandings(
-    finished.map((b) => ({
-      outcome: b.split.outcome!,
-      scoreA: b.match.scoreA!,
-      scoreB: b.match.scoreB!,
-      // chỉ ăn – không tính thành tích
-      players: b.split.players.flatMap((p) => (p.team ? [{ memberId: p.memberId, team: p.team }] : [])),
-    })),
-    (id) => state.memberById.get(id)?.guest === false, // không thống kê khách
+  const rows = rankRecords(
+    [...stats.entries()]
+      .map(([id, s]) => ({ m: state.memberById.get(id)!, s, rate: winRate(s) }))
+      .filter((r) => r.m && !r.m.guest), // không thống kê khách
   );
-  const rows = standings.map((s) => ({ s, m: state.memberById.get(s.memberId)!, rate: s.w / s.played }));
 
-  const lastRank = Math.max(...rows.map((r) => r.s.rank ?? 0));
-  const isLast = (rank: number | null) => rank != null && rank > 1 && rank === lastRank;
+  const lastRank = rows.at(-1)?.rank ?? 0;
+  const isLast = (rank: number) => rank > 1 && rank === lastRank;
 
-  const topRate = rows.filter((r) => r.s.played >= 3).sort((a, b) => b.rate - a.rate || b.s.played - a.s.played)[0];
+  const topRate = rows.filter((r) => r.s.played >= 3)[0];
   const topPlayed = [...rows].sort((a, b) => b.s.played - a.s.played)[0];
 
   return (
@@ -69,14 +75,14 @@ export function StatsTab({ state }: { state: TeamState }) {
               <th className="text-left">Cầu thủ</th>
               <th className="px-1">Trận</th>
               <th className="px-1">Thắng-Hoà-Thua</th>
-              <th className="pr-4 pl-1 text-right">Điểm</th>
+              <th className="pr-4 pl-1 text-right">%</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {rows.map(({ m, s }) => (
-              <tr key={m.id} className={cx(s.rank === 1 && "bg-amber-400/10")}>
+            {rows.map(({ m, s, rate, rank }) => (
+              <tr key={m.id} className={cx(rank === 1 && "bg-amber-400/10")}>
                 <td className="py-2 pr-2 pl-3">
-                  <Rank rank={s.rank} last={isLast(s.rank)} />
+                  <Rank rank={rank} last={isLast(rank)} />
                 </td>
                 <td className="w-full max-w-0 py-2 pr-1">
                   <Link href={memberPath(m.code)} className="flex items-center gap-2">
@@ -85,7 +91,7 @@ export function StatsTab({ state }: { state: TeamState }) {
                     </span>
                     <span className="min-w-0 space-y-1">
                       <span className="block leading-tight font-semibold">{m.name}</span>
-                      {isLast(s.rank) && <Badge tone="a">Bét</Badge>}
+                      {isLast(rank) && <Badge tone="a">Bét</Badge>}
                     </span>
                   </Link>
                 </td>
@@ -94,7 +100,7 @@ export function StatsTab({ state }: { state: TeamState }) {
                   <span className="text-paid">{s.w}</span>-<span className="text-muted">{s.d}</span>-
                   <span className="text-team-a">{s.l}</span>
                 </td>
-                <td className="py-2 pr-4 pl-1 text-right text-xs text-muted">{formatPpg(s.ppg)}</td>
+                <td className="py-2 pr-4 pl-1 text-right text-xs text-muted">{Math.round(rate * 100)}%</td>
               </tr>
             ))}
           </tbody>
@@ -105,25 +111,12 @@ export function StatsTab({ state }: { state: TeamState }) {
 }
 
 function RankingRules() {
-  const points = [
-    { label: "Thắng", value: 3, className: "bg-paid-soft text-paid" },
-    { label: "Hoà", value: 1, className: "bg-card-2 text-muted" },
-    { label: "Thua", value: 0, className: "bg-team-a-soft text-team-a" },
-  ];
-  const order = ["Điểm cao hơn", "Hiệu số bàn thắng cao hơn", "Ít trận thua hơn", "Bằng hết thì đồng hạng"];
+  const order = ["% thắng cao hơn", "Nhiều trận thắng hơn", "Ít trận thua hơn", "Đá nhiều trận hơn", "Bằng hết thì đồng hạng"];
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2">
-        {points.map((p) => (
-          <div key={p.label} className={cx("rounded-2xl p-3 text-center", p.className)}>
-            <p className="text-xs font-semibold">{p.label}</p>
-            <p className="tabular text-2xl font-extrabold">{p.value}</p>
-          </div>
-        ))}
-      </div>
       <div className="rounded-2xl bg-brand-soft p-3 text-center">
-        <p className="font-bold text-brand">Điểm = tổng điểm ÷ số trận đã đá</p>
-        <p className="tabular mt-1 text-sm text-muted">2 thắng, 1 hoà: (2 × 3 + 1) ÷ 3 = 2,33</p>
+        <p className="font-bold text-brand">% = số trận thắng ÷ số trận đã đá</p>
+        <p className="tabular mt-1 text-sm text-muted">2 thắng, 1 hoà: 2 ÷ 3 ≈ 67%</p>
       </div>
       <div>
         <p className="mb-2 text-xs font-bold tracking-wide text-muted uppercase">Thứ tự xét hạng</p>
@@ -138,14 +131,9 @@ function RankingRules() {
           ))}
         </ol>
       </div>
-      <p className="text-sm text-muted">Đá từ {MIN_RANKED_GAMES} trận mới được xếp hạng.</p>
     </div>
   );
 }
-
-/** Điểm trung bình mỗi trận: 2,33 */
-const formatPpg = (n: number) =>
-  new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
 /** Pháo hoa hạng nhất: 14 tia toả đều, so le xa/gần. */
 const SPARK_COLORS = ["bg-amber-400", "bg-team-a", "bg-team-b", "bg-paid", "bg-brand"];
@@ -162,7 +150,7 @@ const SPARKS = Array.from({ length: 14 }, (_, i) => {
 });
 
 /** Vàng / bạc / đồng cho top 3, đỏ cho hạng bét, còn lại trung tính. */
-function rankStyle(rank: number | null, last: boolean) {
+function rankStyle(rank: number, last: boolean) {
   if (rank === 1) return "bg-amber-400 text-amber-950 shadow-sm ring-2 ring-amber-400/30";
   if (last) return "bg-team-a-soft text-team-a";
   if (rank === 2) return "bg-slate-300 text-slate-800 shadow-sm";
@@ -170,7 +158,7 @@ function rankStyle(rank: number | null, last: boolean) {
   return "border border-line bg-card-2 text-muted";
 }
 
-function Rank({ rank, last }: { rank: number | null; last: boolean }) {
+function Rank({ rank, last }: { rank: number; last: boolean }) {
   const first = rank === 1;
   return (
     <span
@@ -192,7 +180,7 @@ function Rank({ rank, last }: { rank: number | null; last: boolean }) {
           <Crown className="rank-crown absolute -top-2.5 size-3.5 fill-amber-400 text-amber-600" aria-hidden />
         </>
       )}
-      <span className="relative">{rank ?? "–"}</span>
+      <span className="relative">{rank}</span>
     </span>
   );
 }
