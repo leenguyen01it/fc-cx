@@ -48,7 +48,7 @@ export function StatsTab({ state }: { state: TeamState }) {
         <Highlight icon={<Flame />} title="Chăm nhất" name={topPlayed?.m.name} value={`${topPlayed?.s.played ?? 0} trận`} />
         <Highlight
           icon={<Trophy />}
-          title="Thắng nhiều"
+          title="Thắng nhiều nhất"
           name={topRate?.m.name}
           value={topRate ? `${Math.round(topRate.rate * 100)}%` : "≥3 trận"}
         />
