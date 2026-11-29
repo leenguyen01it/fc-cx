@@ -3,7 +3,7 @@ import type { TeamState } from "@/lib/data";
 import { memberPath } from "@/lib/text";
 import { ChartColumn, Flame, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
-import { Avatar, Card, CardHeader, Empty } from "../ui";
+import { Avatar, Card, CardHeader, cx, Empty } from "../ui";
 
 export function StatsTab({ state }: { state: TeamState }) {
   const stats = new Map<number, { played: number; w: number; d: number; l: number }>();
@@ -31,6 +31,12 @@ export function StatsTab({ state }: { state: TeamState }) {
     .filter((r) => r.m && !r.m.guest) // không thống kê khách
     .sort((a, b) => b.rate - a.rate || b.s.played - a.s.played);
 
+  // Cùng % thắng và cùng số trận thì đồng hạng
+  const ranked = rows.map((r) => ({
+    ...r,
+    rank: rows.findIndex((x) => x.rate === r.rate && x.s.played === r.s.played) + 1,
+  }));
+
   const topRate = rows.filter((r) => r.s.played >= 3)[0];
   const topPlayed = [...rows].sort((a, b) => b.s.played - a.s.played)[0];
 
@@ -54,15 +60,15 @@ export function StatsTab({ state }: { state: TeamState }) {
               <th className="pl-4 text-left">Cầu thủ</th>
               <th className="px-1">Trận</th>
               <th className="px-1">Thắng-Hoà-Thua</th>
-              <th className="pr-4 pl-1 text-right">%</th>
+              <th className="pr-4 pl-1 text-right">Hạng</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {rows.map(({ m, s, rate }) => (
+            {ranked.map(({ m, s, rate, rank }) => (
               <tr key={m.id}>
                 <td className="w-full max-w-0 py-2 pr-1 pl-4">
                   <Link href={memberPath(m.code)} className="flex items-center gap-2">
-                    <Avatar name={m.name} id={m.id} size="sm" />
+                    <span className="hidden sm:block"><Avatar name={m.name} id={m.id} size="sm" /></span>
                     <span className="leading-tight font-semibold">{m.name}</span>
                   </Link>
                 </td>
@@ -71,7 +77,10 @@ export function StatsTab({ state }: { state: TeamState }) {
                   <span className="text-paid">{s.w}</span>-<span className="text-muted">{s.d}</span>-
                   <span className="text-team-a">{s.l}</span>
                 </td>
-                <td className="py-2 pr-4 pl-1 text-right font-semibold">{Math.round(rate * 100)}</td>
+                <td className="py-2 pr-4 pl-1 text-right whitespace-nowrap">
+                  <span className={cx("font-bold", rank <= 3 && "text-brand")}>{rank}</span>{" "}
+                  <span className="text-xs text-muted">({Math.round(rate * 100)}%)</span>
+                </td>
               </tr>
             ))}
           </tbody>
