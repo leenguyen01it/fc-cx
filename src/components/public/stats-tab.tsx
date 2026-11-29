@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { TeamState } from "@/lib/data";
 import { memberPath } from "@/lib/text";
-import { ChartColumn, Flame, Trophy } from "lucide-react";
+import { ChartColumn, Crown, Flame, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
-import { Avatar, Card, CardHeader, cx, Empty } from "../ui";
+import { Avatar, Badge, Card, CardHeader, cx, Empty } from "../ui";
 
 export function StatsTab({ state }: { state: TeamState }) {
   const stats = new Map<number, { played: number; w: number; d: number; l: number }>();
@@ -37,6 +37,8 @@ export function StatsTab({ state }: { state: TeamState }) {
     rank: rows.findIndex((x) => x.rate === r.rate && x.s.played === r.s.played) + 1,
   }));
 
+  const lastRank = ranked.at(-1)?.rank ?? 0;
+
   const topRate = rows.filter((r) => r.s.played >= 3)[0];
   const topPlayed = [...rows].sort((a, b) => b.s.played - a.s.played)[0];
 
@@ -57,19 +59,28 @@ export function StatsTab({ state }: { state: TeamState }) {
         <table className="tabular w-full text-sm">
           <thead className="text-xs text-muted [&_th]:sticky [&_th]:top-[env(safe-area-inset-top)] [&_th]:z-10 [&_th]:bg-card [&_th]:py-2.5 [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:shadow-[inset_0_-1px_0_var(--line)]">
             <tr>
-              <th className="pl-4 text-left">Cầu thủ</th>
+              <th className="pr-2 pl-3">Hạng</th>
+              <th className="text-left">Cầu thủ</th>
               <th className="px-1">Trận</th>
               <th className="px-1">Thắng-Hoà-Thua</th>
-              <th className="pr-4 pl-1 text-right">Hạng</th>
+              <th className="pr-4 pl-1 text-right">%</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {ranked.map(({ m, s, rate, rank }) => (
-              <tr key={m.id}>
-                <td className="w-full max-w-0 py-2 pr-1 pl-4">
+              <tr key={m.id} className={cx(rank === 1 && "bg-amber-400/10")}>
+                <td className="py-2 pr-2 pl-3">
+                  <Rank rank={rank} />
+                </td>
+                <td className="w-full max-w-0 py-2 pr-1">
                   <Link href={memberPath(m.code)} className="flex items-center gap-2">
-                    <span className="hidden sm:block"><Avatar name={m.name} id={m.id} size="sm" /></span>
-                    <span className="leading-tight font-semibold">{m.name}</span>
+                    <span className="hidden sm:block">
+                      <Avatar name={m.name} id={m.id} size="sm" />
+                    </span>
+                    <span className="min-w-0 space-y-1">
+                      <span className="block leading-tight font-semibold">{m.name}</span>
+                      {rank === lastRank && lastRank > 1 && <Badge tone="a">Bét</Badge>}
+                    </span>
                   </Link>
                 </td>
                 <td className="px-1 text-center">{s.played}</td>
@@ -77,16 +88,28 @@ export function StatsTab({ state }: { state: TeamState }) {
                   <span className="text-paid">{s.w}</span>-<span className="text-muted">{s.d}</span>-
                   <span className="text-team-a">{s.l}</span>
                 </td>
-                <td className="py-2 pr-4 pl-1 text-right whitespace-nowrap">
-                  <span className={cx("font-bold", rank <= 3 && "text-brand")}>{rank}</span>{" "}
-                  <span className="text-xs text-muted">({Math.round(rate * 100)}%)</span>
-                </td>
+                <td className="py-2 pr-4 pl-1 text-right text-xs text-muted">{Math.round(rate * 100)}%</td>
               </tr>
             ))}
           </tbody>
         </table>
       </Card>
     </div>
+  );
+}
+
+function Rank({ rank }: { rank: number }) {
+  const first = rank === 1;
+  return (
+    <span
+      className={cx(
+        "relative mx-auto flex size-7 items-center justify-center rounded-full text-xs font-bold",
+        first ? "bg-amber-400 text-amber-950 shadow-sm ring-2 ring-amber-400/30" : "border border-line bg-card-2 text-muted",
+      )}
+    >
+      {first && <Crown className="absolute -top-2.5 size-3.5 fill-amber-400 text-amber-600" aria-hidden />}
+      {rank}
+    </span>
   );
 }
 
