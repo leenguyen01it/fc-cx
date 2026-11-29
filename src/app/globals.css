@@ -200,3 +200,74 @@ html .rdp-root .rdp-chevron {
 html .rdp-root .rdp-outside {
   opacity: 0.4;
 }
+
+/* ---------- Hạng nhất (thống kê) ----------
+ * Vương miện lắc nhẹ, vệt sáng lướt qua, mở trang thì nổ 3 quả pháo hoa rồi thôi. Chỉ dùng transform / opacity.
+ */
+.rank-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 9999px;
+  opacity: 0;
+}
+.rank-shine {
+  transform: translateX(-120%) skewX(-20deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rank-spark {
+    animation: rank-spark 1.4s cubic-bezier(0.15, 0.7, 0.3, 1) 0.4s 3;
+  }
+  .rank-shine {
+    animation: rank-shine 2.4s ease-in-out infinite;
+  }
+  .rank-crown {
+    transform-origin: 50% 100%;
+    animation: rank-crown 2.4s ease-in-out infinite;
+  }
+}
+@keyframes rank-spark {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  60% {
+    transform: translate(var(--x), var(--y)) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x), calc(var(--y) + 10px)) scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes rank-shine {
+  0%,
+  40% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  80%,
+  100% {
+    transform: translateX(280%) skewX(-20deg);
+  }
+}
+@keyframes rank-crown {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  10%,
+  30% {
+    transform: translateY(-2px) rotate(-10deg);
+  }
+  20%,
+  40% {
+    transform: translateY(-1px) rotate(10deg);
+  }
+}
