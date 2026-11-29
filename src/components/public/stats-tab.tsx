@@ -1,26 +1,21 @@
 import Link from "next/link";
 import type { TeamState } from "@/lib/data";
-import { formatK, memberPath } from "@/lib/text";
+import { memberPath } from "@/lib/text";
 import { ChartColumn, Flame, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar, Card, CardHeader, Empty } from "../ui";
 
 export function StatsTab({ state }: { state: TeamState }) {
-  const stats = new Map<number, { played: number; w: number; d: number; l: number; bets: number; betMoney: number; spent: number }>();
+  const stats = new Map<number, { played: number; w: number; d: number; l: number }>();
   const finished = state.bundles.filter((b) => b.split.outcome);
   for (const b of finished) {
-    const betIds = new Set(b.items.filter((i) => i.rule === "bet").map((i) => i.id));
     for (const p of b.split.players) {
       if (!p.team) continue; // chỉ ăn – không tính thành tích
-      const s = stats.get(p.memberId) ?? { played: 0, w: 0, d: 0, l: 0, bets: 0, betMoney: 0, spent: 0 };
+      const s = stats.get(p.memberId) ?? { played: 0, w: 0, d: 0, l: 0 };
       s.played++;
       if (b.split.outcome === "draw") s.d++;
       else if (b.split.winner === p.team) s.w++;
       else s.l++;
-      const betLines = p.lines.filter((l) => betIds.has(l.itemId as number));
-      if (betLines.length && b.split.outcome !== "draw") s.bets++;
-      s.betMoney += betLines.reduce((x, l) => x + l.amount, 0);
-      s.spent += p.total;
       stats.set(p.memberId, s);
     }
   }
@@ -59,8 +54,7 @@ export function StatsTab({ state }: { state: TeamState }) {
                 <th className="py-2 pl-4 text-left font-semibold">Cầu thủ</th>
                 <th className="px-1 font-semibold">Trận</th>
                 <th className="px-1 font-semibold">T-H-B</th>
-                <th className="px-1 font-semibold">%</th>
-                <th className="py-2 pr-4 text-right font-semibold">Gánh kèo</th>
+                <th className="py-2 pr-4 pl-1 text-right font-semibold">%</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -77,8 +71,7 @@ export function StatsTab({ state }: { state: TeamState }) {
                     <span className="text-paid">{s.w}</span>-<span className="text-muted">{s.d}</span>-
                     <span className="text-team-a">{s.l}</span>
                   </td>
-                  <td className="px-1 text-center font-semibold">{Math.round(rate * 100)}</td>
-                  <td className="py-2 pr-4 text-right">{s.betMoney ? formatK(s.betMoney) : "—"}</td>
+                  <td className="py-2 pr-4 pl-1 text-right font-semibold">{Math.round(rate * 100)}</td>
                 </tr>
               ))}
             </tbody>
