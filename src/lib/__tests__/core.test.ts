@@ -168,6 +168,7 @@ describe("computeSplit", () => {
     });
     expect(txt).toContain("Đội thua: 208k/người");
     expect(txt).toContain("P9 (không ăn): 43k");
+    expect(txt).toContain("💰 Tiền ăn 1.200k (bổ đầu 13 người đi ăn)\n   • Người đi ăn: 1.200k ÷ 13 ≈ 93k");
   });
 });
 

@@ -1,4 +1,4 @@
-import { DEFAULT_TEAM_NAMES, netAmount, settledTotal, sponsorThanks, summarizeTotals, teamName, type SplitResult, type TeamNames } from "./split";
+import { DEFAULT_TEAM_NAMES, netAmount, settledTotal, splitFormula, sponsorThanks, summarizeTotals, teamName, type SplitResult, type TeamNames } from "./split";
 import { formatDate, formatK } from "./text";
 
 export interface ZaloMatchInput {
@@ -62,18 +62,17 @@ export function buildSummaryText(m: ZaloMatchInput): string {
   if (pend.length) lines.push(`❓ Chưa chọn đội: ${pend.join(", ")}`);
   lines.push("");
 
-  const costs = split.items
-    .filter((b) => b.item.amount > 0)
-    .map((b) => {
-      const net = netAmount(b.item);
-      const minus = [
-        net < b.item.amount ? `${formatK(b.item.amount - net)} ủng hộ` : "",
-        b.deducted > 0 ? `${formatK(b.deducted)} kèo` : "",
-      ].filter(Boolean);
-      const money = [formatK(b.item.amount), ...minus].join(" − ");
-      return `${b.item.name} ${money} (${RULE_TEXT[b.item.rule](b, split.outcome === "draw")})`;
-    });
-  if (costs.length) lines.push(`💰 ${costs.join(" · ")}`);
+  // Mỗi khoản 1 dòng, kèm phép chia từng nhóm như phần Tổng kết trận
+  for (const b of split.items.filter((b) => b.item.amount > 0)) {
+    const net = netAmount(b.item);
+    const minus = [
+      net < b.item.amount ? `${formatK(b.item.amount - net)} ủng hộ` : "",
+      b.deducted > 0 ? `${formatK(b.deducted)} kèo` : "",
+    ].filter(Boolean);
+    const money = [formatK(b.item.amount), ...minus].join(" − ");
+    lines.push(`💰 ${b.item.name} ${money} (${RULE_TEXT[b.item.rule](b, split.outcome === "draw")})`);
+    for (const g of b.groups) lines.push(`   • ${g.label}: ${splitFormula(g)}`);
+  }
   for (const t of sponsorThanks(split)) {
     lines.push(`🎁 Cảm ơn ${t.name} đã ủng hộ ${formatK(t.amount)} ${t.items.join(", ").toLowerCase()}!`);
   }
