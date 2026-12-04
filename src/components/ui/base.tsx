@@ -61,12 +61,13 @@ export function initials(name: string) {
   return (w.length > 1 ? w[w.length - 2][0] + w[w.length - 1][0] : name.slice(0, 2)).toUpperCase();
 }
 
-export function Avatar({ name, id, size = "md" }: { name: string; id: number; size?: "sm" | "md" | "lg" }) {
+export function Avatar({ name, id, size = "md" }: { name: string; id: number; size?: "xs" | "sm" | "md" | "lg" }) {
   return (
     <span
       className={cx(
         "inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white",
         AVATAR_COLORS[id % AVATAR_COLORS.length],
+        size === "xs" && "size-6 text-[9px]",
         size === "sm" && "size-8 text-[11px]",
         size === "md" && "size-10 text-xs",
         size === "lg" && "size-14 text-lg",

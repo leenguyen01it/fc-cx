@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- ảnh nằm trên R2 */
 import { ChevronLeft, ChevronRight, Images, Play } from "lucide-react";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import type { AlbumView } from "@/lib/gallery";
 import { formatDate } from "@/lib/text";
 import { Card, CardHeader, Empty } from "../ui";
@@ -34,14 +35,22 @@ export function PhotosTab({ albums, members, admin }: { albums: AlbumView[]; mem
         </Card>
       ) : (
         <ul className="grid grid-cols-2 gap-3">
-          {albums.map((a) => {
+          {albums.map((a, i) => {
             const cover = a.items.find((x) => x.thumb || x.kind === "image") ?? a.items[0];
             return (
-              <li key={a.id}>
-                <Link href={`/?tab=anh&album=${a.id}`} className="block overflow-hidden rounded-3xl border border-line bg-card active:scale-[0.98]">
-                  <div className="relative aspect-[4/3] bg-card-2">
+              <li key={a.id} className="photo-in" style={{ "--i": i } as CSSProperties}>
+                <Link
+                  href={`/?tab=anh&album=${a.id}`}
+                  className="group block overflow-hidden rounded-3xl border border-line bg-card transition duration-200 active:scale-[0.97] [@media(hover:hover)]:hover:-translate-y-1 [@media(hover:hover)]:hover:shadow-lg"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden bg-card-2">
                     {cover.thumb || cover.kind === "image" ? (
-                      <img src={cover.thumb ?? cover.url} alt="" loading="lazy" className="size-full object-cover" />
+                      <img
+                        src={cover.thumb ?? cover.url}
+                        alt=""
+                        loading="lazy"
+                        className="size-full object-cover transition-transform duration-500 ease-out [@media(hover:hover)]:group-hover:scale-105"
+                      />
                     ) : (
                       <span className="flex size-full items-center justify-center text-muted">
                         <Play className="size-8" />

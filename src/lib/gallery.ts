@@ -12,6 +12,8 @@ export interface MediaItem {
   height: number | null;
   /** Tên người upload ("Admin" khi admin upload). */
   by: string;
+  /** Id người đăng (0 = admin) – để tô màu avatar. */
+  byId: number;
   createdAt: string;
 }
 
@@ -55,6 +57,7 @@ async function load(where?: ReturnType<typeof eq>): Promise<AlbumView[]> {
         width: m.width,
         height: m.height,
         by: m.byAdmin ? "Admin" : (name ?? "?"),
+        byId: m.byAdmin ? 0 : (m.memberId ?? 0),
         createdAt: m.createdAt.toISOString(),
       })),
   }));
