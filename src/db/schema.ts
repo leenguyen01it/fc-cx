@@ -191,6 +191,51 @@ export const auditLogs = pgTable("audit_logs", {
   detail: text("detail").notNull().default(""),
 });
 
+/**
+ * Bộ ảnh/video: đi kèm một trận, hoặc riêng theo ngày (ngày không có trận).
+ * Xoá trận thì album vẫn giữ, chỉ bỏ liên kết.
+ */
+export const albums = pgTable(
+  "albums",
+  {
+    id: serial("id").primaryKey(),
+    date: date("date", { mode: "string" }).notNull(),
+    matchId: integer("match_id").references(() => matches.id, { onDelete: "set null" }),
+    title: text("title").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("albums_match_uq").on(t.matchId),
+    index("albums_date_idx").on(t.date),
+  ],
+);
+
+export const media = pgTable(
+  "media",
+  {
+    id: serial("id").primaryKey(),
+    albumId: integer("album_id")
+      .notNull()
+      .references(() => albums.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["image", "video"] }).notNull(),
+    /** Đường dẫn file trong kho lưu trữ (R2). */
+    key: text("key").notNull(),
+    /** Ảnh nhỏ cho lưới (ảnh: bản thu nhỏ; video: khung hình đầu). */
+    thumbKey: text("thumb_key"),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    /** Người upload; null + byAdmin = admin upload. */
+    memberId: integer("member_id").references(() => members.id, { onDelete: "set null" }),
+    byAdmin: boolean("by_admin").notNull().default(false),
+    /** false = đã cấp link upload nhưng chưa xác nhận file lên xong. */
+    ready: boolean("ready").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("media_album_idx").on(t.albumId)],
+);
+
 export type Member = typeof members.$inferSelect;
 export type Match = typeof matches.$inferSelect;
 export type MatchPlayer = typeof matchPlayers.$inferSelect;
@@ -198,3 +243,5 @@ export type CostItem = typeof costItems.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type Settings = typeof settings.$inferSelect;
 export type Rsvp = typeof rsvps.$inferSelect;
+export type Album = typeof albums.$inferSelect;
+export type Media = typeof media.$inferSelect;

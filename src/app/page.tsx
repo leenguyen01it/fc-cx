@@ -1,10 +1,13 @@
-import { ChartColumn, Clock, Handshake, MapPin, ShieldCheck, Trophy, Wallet } from "lucide-react";
+import { ChartColumn, Clock, Handshake, Images, MapPin, ShieldCheck, Trophy, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { getOpenMatches, getTeamState } from "@/lib/data";
 import { formatDate } from "@/lib/text";
 import { isAdmin } from "@/lib/auth";
 import { siteUrl } from "@/lib/site";
+import { getAlbum, getAlbums, getMatchAlbum } from "@/lib/gallery";
+import { storageEnabled } from "@/lib/storage";
+import { AlbumPage, MatchPhotos, PhotosTab } from "@/components/gallery/photos-tab";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { MatchPicker, type MatchOption } from "@/components/match-picker";
 import { RsvpPanel } from "@/components/public/rsvp-panel";
@@ -15,11 +18,12 @@ import { BallIcon, Empty, cx } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-type Tab = "tran" | "no" | "thongke";
+type Tab = "tran" | "no" | "thongke" | "anh";
 
 export default async function Home(props: PageProps<"/">) {
   const sp = await props.searchParams;
-  const tab: Tab = sp.tab === "no" || sp.tab === "thongke" ? sp.tab : "tran";
+  const tab: Tab = sp.tab === "no" || sp.tab === "thongke" || sp.tab === "anh" ? sp.tab : "tran";
+  const albumId = typeof sp.album === "string" ? Number(sp.album) : NaN;
   const ngay = typeof sp.ngay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.ngay) ? sp.ngay : undefined;
   const tranId = typeof sp.tran === "string" ? Number(sp.tran) : NaN;
 
@@ -88,6 +92,17 @@ export default async function Home(props: PageProps<"/">) {
 
   const m = bundle?.match ?? openMatch?.match;
   const split = bundle?.split;
+
+  // Ảnh & video (chỉ khi đã cấu hình kho lưu trữ)
+  const photos = storageEnabled();
+  const uploaders = state.members.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }));
+  const [album, matchAlbum] = photos
+    ? await Promise.all([
+        tab === "anh" && Number.isInteger(albumId) ? getAlbum(albumId) : null,
+        tab === "tran" && m ? getMatchAlbum(m.id) : null,
+      ])
+    : [null, null];
+  const albums = photos && tab === "anh" && !album ? await getAlbums() : [];
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col pb-28">
@@ -181,10 +196,10 @@ export default async function Home(props: PageProps<"/">) {
         {tab !== "tran" && (
           <div className="mt-5 flex items-center gap-3">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-white/20">
-              {tab === "no" ? <Wallet className="size-6" /> : <ChartColumn className="size-6" />}
+              {tab === "no" ? <Wallet className="size-6" /> : tab === "anh" ? <Images className="size-6" /> : <ChartColumn className="size-6" />}
             </span>
             <div>
-              <p className="text-2xl font-extrabold">{tab === "no" ? "Đóng tiền" : "Thống kê"}</p>
+              <p className="text-2xl font-extrabold">{tab === "no" ? "Đóng tiền" : tab === "anh" ? "Ảnh & video" : "Thống kê"}</p>
               {tab === "thongke" && <p className="text-sm text-white/80">{state.bundles.length} trận</p>}
             </div>
           </div>
@@ -215,11 +230,24 @@ export default async function Home(props: PageProps<"/">) {
               <Empty icon={<BallIcon />} title="Chưa có trận nào" />
             </div>
           ))}
+        {tab === "tran" && photos && m && (
+          <MatchPhotos matchId={m.id} album={matchAlbum} members={uploaders} admin={admin} />
+        )}
+        {tab === "anh" &&
+          (!photos ? (
+            <div className="rounded-3xl border border-line bg-card">
+              <Empty icon={<Images />} title="Chưa bật ảnh & video" />
+            </div>
+          ) : album ? (
+            <AlbumPage album={album} members={uploaders} admin={admin} />
+          ) : (
+            <PhotosTab albums={albums} members={uploaders} admin={admin} />
+          ))}
         {tab === "no" && <DebtTab state={state} />}
         {tab === "thongke" && <StatsTab state={state} />}
       </main>
 
-      <BottomNav tab={tab} tran={current?.id} />
+      <BottomNav tab={tab} tran={current?.id} photos={photos} />
     </div>
   );
 }
@@ -246,7 +274,7 @@ function TeamScore({ team, name, winner }: { team: "A" | "B"; name: string; winn
   );
 }
 
-function BottomNav({ tab, tran }: { tab: Tab; tran?: number }) {
+function BottomNav({ tab, tran, photos }: { tab: Tab; tran?: number; photos: boolean }) {
   const items = [
     {
       key: "tran" as const,
@@ -254,6 +282,7 @@ function BottomNav({ tab, tran }: { tab: Tab; tran?: number }) {
       label: "Trận",
       href: tran ? `/?tran=${tran}` : "/",
     },
+    ...(photos ? [{ key: "anh" as const, Icon: Images, label: "Ảnh", href: "/?tab=anh" }] : []),
     { key: "no" as const, Icon: Wallet, label: "Đóng tiền", href: "/?tab=no" },
     {
       key: "thongke" as const,
@@ -264,7 +293,7 @@ function BottomNav({ tab, tran }: { tab: Tab; tran?: number }) {
   ];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
-      <div className="mx-auto grid max-w-2xl grid-cols-3 px-2">
+      <div className="mx-auto grid max-w-2xl auto-cols-fr grid-flow-col px-2">
         {items.map(({ key, Icon, label, href }) => {
           const on = tab === key;
           return (

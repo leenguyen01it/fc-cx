@@ -67,3 +67,15 @@ export async function isAdmin(): Promise<boolean> {
 export async function requireAdmin() {
   if (!(await isAdmin())) redirect("/admin/login");
 }
+
+/**
+ * Khoá xoá file của người upload: trả về lúc upload, lưu trên máy họ.
+ * Ai giữ khoá (tức là máy đã upload) mới xoá được file đó, ngoài admin.
+ */
+export function mediaToken(mediaId: number): string {
+  return sign(`media:${mediaId}`);
+}
+
+export function checkMediaToken(mediaId: number, token: string): boolean {
+  return safeEqual(token, mediaToken(mediaId));
+}

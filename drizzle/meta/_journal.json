@@ -57,6 +57,13 @@
       "when": 1795843382261,
       "tag": "0007_bet_deduct_food",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796391354536,
+      "tag": "0008_media_albums",
+      "breakpoints": true
     }
   ]
 }

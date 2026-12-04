@@ -22,6 +22,7 @@ SePay (tiền vào tài khoản) ───┘  POST /api/webhook/sepay
 | `SESSION_SECRET` | `openssl rand -base64 32` | Ký cookie đăng nhập |
 | `WEBHOOK_API_KEY` | `openssl rand -hex 24` | SePay gọi webhook |
 | `SITE_URL` *(tuỳ chọn)* | Domain chính thức, VD `https://cx.example.com` | Link trong tin nhắn Zalo. Không đặt thì lấy domain Vercel |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` *(tuỳ chọn)* | Cloudflare R2 (mục 11) | Lưu ảnh & video. Thiếu biến nào thì tab **Ảnh** tự ẩn |
 
 > Đổi `ADMIN_PASSWORD` hoặc `SESSION_SECRET` sẽ đăng xuất mọi phiên admin đang mở.
 
@@ -265,8 +266,63 @@ Nguyên tắc để không mất dữ liệu thật:
 | Không đăng nhập được admin | Sai `ADMIN_PASSWORD` hoặc chưa Redeploy sau khi sửa | Kiểm tra biến, Redeploy |
 | SePay không tự đánh dấu đã trả | Sai URL/API Key, hoặc nội dung chuyển khoản không có mã | Xem **SePay → Nhật ký webhook** và **Admin → Giao dịch** (mục chờ xác nhận) |
 | Link trong tin nhắn Zalo là `*.vercel.app` dù đã có domain | Chưa đặt `SITE_URL` | Đặt `SITE_URL`, Redeploy |
+| Không thấy tab **Ảnh** | Thiếu một trong 5 biến `R2_*` | Đủ 5 biến, Redeploy |
+| Upload báo *Upload lỗi – thử lại* ngay lập tức | Chưa cấu hình CORS cho bucket, hoặc thiếu domain trong `AllowedOrigins` | Làm lại mục 11.3 |
+| Upload xong nhưng ảnh không hiện (ô xám) | `R2_PUBLIC_URL` sai hoặc chưa bật truy cập công khai | Mục 11.2 |
 
 Xem log lúc chạy ở **Vercel → Project → Logs**, lọc theo `/api/webhook/sepay` hoặc theo mã lỗi 500.
+
+---
+
+## 11. Ảnh & video (Cloudflare R2)
+
+Thành viên và admin upload ảnh/video vào album của trận hoặc của một ngày. File đi **thẳng từ điện thoại lên R2** bằng link ký sẵn, không qua Vercel (Vercel giới hạn ~4.5MB mỗi request).
+
+- Giới hạn: ảnh **10MB**, video **100MB** mỗi file, tối đa 500 file mỗi album (sửa trong `src/lib/media.ts`).
+- Ảnh được thu nhỏ còn cạnh dài 2560px và chuyển sang JPEG ngay trên máy trước khi gửi. Việc này cũng bỏ luôn thông tin vị trí GPS trong ảnh.
+- Gói miễn phí của R2: 10GB lưu trữ, **không tính phí băng thông** khi mọi người xem/tải.
+
+### 11.1 Tạo bucket
+
+1. Đăng nhập **https://dash.cloudflare.com** → **R2 Object Storage** (lần đầu phải bật R2, có thể cần thêm thẻ nhưng không bị trừ tiền trong hạn mức miễn phí).
+2. **Create bucket**, tên VD `thu-tien-bong-media`, Location: **Asia-Pacific (APAC)**.
+3. Ghi lại **Account ID** ở trang R2 Overview → `R2_ACCOUNT_ID`.
+
+### 11.2 Cho phép xem công khai
+
+Trong bucket → **Settings → Public access**:
+
+- Cách nhanh: bật **R2.dev subdomain**, copy URL dạng `https://pub-xxxx.r2.dev` → `R2_PUBLIC_URL`.
+- Có domain trên Cloudflare: **Custom Domains → Connect**, VD `anh.cx.example.com` → `R2_PUBLIC_URL=https://anh.cx.example.com`. Cách này có cache của Cloudflare, nhanh hơn r2.dev.
+
+### 11.3 CORS (bắt buộc, để trình duyệt upload thẳng lên)
+
+Bucket → **Settings → CORS Policy → Edit**, dán (thay domain bằng domain thật, thêm `http://localhost:3000` nếu muốn thử trên máy):
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://<tên-project>.vercel.app", "https://cx.example.com"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+### 11.4 API token
+
+**R2 → Manage R2 API Tokens → Create API token**:
+
+- Permissions: **Object Read & Write**
+- Specify bucket: chỉ bucket vừa tạo
+- Tạo xong copy **Access Key ID** → `R2_ACCESS_KEY_ID`, **Secret Access Key** → `R2_SECRET_ACCESS_KEY` (chỉ hiện 1 lần).
+
+### 11.5 Thêm biến trên Vercel
+
+Thêm 5 biến `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (bật **Sensitive**), `R2_BUCKET`, `R2_PUBLIC_URL` rồi **Redeploy**. Tab **Ảnh** sẽ hiện ở thanh dưới.
+
+> Preview nên dùng bucket riêng (VD `thu-tien-bong-media-preview`), giống lý do ở mục 4.4.
 
 ---
 
@@ -280,3 +336,4 @@ Xem log lúc chạy ở **Vercel → Project → Logs**, lọc theo `/api/webhoo
 - [ ] `/admin` → Cài đặt: ngân hàng, số tài khoản, mã đội
 - [ ] Thêm thành viên, gửi link thẻ QR
 - [ ] SePay webhook trỏ đúng URL + API Key, đã thử chuyển 2.000đ
+- [ ] *(nếu dùng ảnh)* R2: bucket, public URL, CORS, 5 biến `R2_*`, đã thử upload 1 ảnh
