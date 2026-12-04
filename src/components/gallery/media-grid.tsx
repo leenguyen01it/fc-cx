@@ -76,7 +76,7 @@ export function MediaGrid({ items, admin, limit }: { items: MediaItem[]; admin: 
               aria-label="Xem"
             >
               <Thumb item={it} />
-              <span className="absolute bottom-1.5 left-1.5 rounded-full ring-2 ring-white/80" title={it.by}>
+              <span className="absolute bottom-1.5 left-1.5 flex" title={it.by}>
                 <Avatar name={it.by} id={it.byId} size="xs" />
               </span>
               {it.kind === "video" && (
